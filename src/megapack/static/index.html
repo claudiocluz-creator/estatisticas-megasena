@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MegaPack 60 — Empacotamento Combinatório P(60, 6, 2)</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">P</div>
+        <div>
+          <h1>MegaPack 60</h1>
+          <p class="subtitle">Empacotamento combinatório puro · <span class="mono">P(60, 6, 2)</span> · <span class="mono">|Aᵢ ∩ Aⱼ| ≤ 1</span></p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="globalStatusBadge" class="status-pill neutral">Sem carteira</span>
+        <button id="themeToggle" class="icon-btn" type="button" title="Alternar tema claro/escuro" aria-label="Alternar tema">
+          <span id="themeIcon">☀</span>
+          <span id="themeLabel">Claro</span>
+        </button>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Seções do MegaPack 60">
+      <button class="tab active" data-tab="generator" role="tab" aria-selected="true">Gerador</button>
+      <button class="tab" data-tab="audit" role="tab" aria-selected="false">Auditoria Formal</button>
+      <button class="tab" data-tab="simulation" role="tab" aria-selected="false">Laboratório Monte Carlo</button>
+      <button class="tab" data-tab="backtest" role="tab" aria-selected="false">Backtest Histórico</button>
+      <button class="tab" data-tab="slips" role="tab" aria-selected="false">Volantes 6×10</button>
+      <button class="tab" data-tab="theory" role="tab" aria-selected="false">Base Matemática</button>
+    </nav>
+
+    <main>
+      <!-- ==================== TAB 1: GERADOR ==================== -->
+      <section id="tab-generator" class="tab-panel active" role="tabpanel">
+        <div class="panel-card controls-card">
+          <div class="controls-grid">
+            <div class="field">
+              <label for="inputN">Número de apostas (<span class="mono">N</span>)</label>
+              <div class="n-input-row">
+                <input id="rangeN" type="range" min="1" max="110" value="75" />
+                <input id="inputN" type="number" min="1" max="110" value="75" class="mono" />
+              </div>
+              <span class="hint">Padrão 75 · Cota superior de Johnson: ≤ 110</span>
+            </div>
+
+            <div class="field">
+              <label for="selectStrategy">Estratégia do resolvedor</label>
+              <select id="selectStrategy">
+                <option value="balanced">Grau balanceado (recomendado)</option>
+                <option value="random_greedy">Gulosa aleatória</option>
+              </select>
+              <span class="hint">Busca local com trocas mantém |Aᵢ ∩ Aⱼ| ≤ 1</span>
+            </div>
+
+            <div class="field">
+              <label for="inputSeed">Semente (opcional)</label>
+              <input id="inputSeed" type="number" min="0" max="2147483647" placeholder="Aleatória" class="mono" />
+              <span class="hint">Reproduz exatamente a mesma carteira</span>
+            </div>
+
+            <div class="field field-actions">
+              <button id="btnGenerate" class="btn primary" type="button">Gerar Carteira</button>
+            </div>
+          </div>
+
+          <div class="controls-grid">
+            <div class="field">
+              <label for="inputSingletons">Dezenas únicas (singletons)</label>
+              <input id="inputSingletons" type="text" placeholder="ex: 6, 23, 27" class="mono" />
+              <span class="hint">Cada dezena listada aparece exatamente 1× em toda a carteira</span>
+            </div>
+
+            <div class="field">
+              <label>Modo de distribuição</label>
+              <div class="radio-row">
+                <label class="radio-option">
+                  <input type="radio" name="singletonsMode" value="distribuido" checked />
+                  Distribuído <span class="hint-inline">(cada dezena em um bilhete diferente)</span>
+                </label>
+                <label class="radio-option">
+                  <input type="radio" name="singletonsMode" value="concentrado" />
+                  Concentrado <span class="hint-inline">(todas no mesmo bilhete)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="toolbar-row">
+            <div class="toolbar-info" id="genMetaInfo">
+              Aguardando geração…
+            </div>
+            <div class="export-group">
+              <button id="btnCopyTickets" class="btn secondary small" type="button" disabled>Copiar</button>
+              <button id="btnExportCsv" class="btn secondary small" type="button" disabled>CSV</button>
+              <button id="btnExportTxt" class="btn secondary small" type="button" disabled>TXT</button>
+              <button id="btnExportJson" class="btn secondary small" type="button" disabled>JSON</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="genAlert" class="alert hidden" role="alert"></div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Invariante P(60,6,2)</span>
+            <strong id="kpiPackingStatus" class="kpi-value mono">—</strong>
+            <span id="kpiPackingDetail" class="kpi-sub">Máx. interseção permitida: 1</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">P(≥ 1 prêmio)</span>
+            <strong id="kpiProb" class="kpi-value mono">—</strong>
+            <span id="kpiOdds" class="kpi-sub">Teto teórico N × p_prêmio</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Exclusividade de prêmio</span>
+            <strong id="kpiExclusivity" class="kpi-value mono">—</strong>
+            <span id="kpiExclusivitySub" class="kpi-sub">Pior caso |S∩Aᵢ|+|S∩Aⱼ| ≤ 7</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Cobertura de pares</span>
+            <strong id="kpiPairs" class="kpi-value mono">—</strong>
+            <span id="kpiPairsSub" class="kpi-sub">De 1.770 pares possíveis</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Equilíbrio de grau</span>
+            <strong id="kpiDegreeRange" class="kpi-value mono">—</strong>
+            <span id="kpiDegreeSub" class="kpi-sub">Limite de Johnson: ≤ 11</span>
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <div class="panel-card">
+            <div class="card-header">
+              <h2>Mapa de Frequência (01–60)</h2>
+              <button id="btnClearFilter" class="btn ghost small hidden" type="button">Limpar filtro</button>
+            </div>
+            <p class="card-desc">Clique em qualquer dezena para filtrar os bilhetes que a contêm.</p>
+            <div id="heatmapGrid" class="heatmap-grid" aria-label="Mapa de frequência das dezenas 01 a 60"></div>
+            <div class="heatmap-legend">
+              <span>Menos usada</span>
+              <div class="legend-bar"></div>
+              <span>Mais usada (máx. 11)</span>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="card-header">
+              <h2 id="ticketsHeading">Bilhetes Gerados</h2>
+              <input id="ticketSearch" class="search-input mono" type="text" placeholder="Filtrar dezena (ex: 17)" />
+            </div>
+            <div id="ticketsContainer" class="tickets-list">
+              <div class="empty-state">Clique em <strong>Gerar Carteira</strong> para construir apostas empacotadas.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: AUDITORIA ==================== -->
+      <section id="tab-audit" class="tab-panel" role="tabpanel">
+        <div class="panel-card">
+          <div class="card-header">
+            <h2>Auditoria Formal de Invariantes</h2>
+            <div class="inline-actions">
+              <button id="btnAuditRandom" class="btn secondary small" type="button">Testar carteira aleatória</button>
+              <button id="btnAuditCurrent" class="btn secondary small" type="button">Auditar carteira atual</button>
+            </div>
+          </div>
+          <p class="card-desc">Verificação exata de todos os <span id="auditPairCount" class="mono">0</span> pares de bilhetes via multiplicação matricial <span class="mono">G = M · Mᵀ</span>.</p>
+
+          <div id="auditChecksList" class="checks-list"></div>
+          <div id="coverageSummaryRow" class="coverage-row"></div>
+        </div>
+
+        <div class="split-grid">
+          <div class="panel-card">
+            <h2>Histograma de Interseções <span class="mono">|Aᵢ ∩ Aⱼ|</span></h2>
+            <p class="card-desc">Um empacotamento <span class="mono">P(60,6,2)</span> válido possui contagem estritamente zero para interseções ≥ 2.</p>
+            <div id="overlapChart" class="chart-box"></div>
+          </div>
+
+          <div class="panel-card">
+            <h2>Distribuição de Grau por Dezena (01–60)</h2>
+            <p class="card-desc" id="degreeStatsLine">Média, desvio padrão e coeficiente de variação das aparições.</p>
+            <div id="degreeChart" class="chart-box"></div>
+          </div>
+        </div>
+
+        <div id="violationsCard" class="panel-card hidden">
+          <h2>Amostra de Violações Detectadas (<span class="mono">|Aᵢ ∩ Aⱼ| ≥ 2</span>)</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Bilhete i</th>
+                  <th>Bilhete j</th>
+                  <th>Interseção</th>
+                  <th>Dezenas em comum</th>
+                </tr>
+              </thead>
+              <tbody id="violationsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h2>Auditar Carteira Externa</h2>
+          <p class="card-desc">Cole apostas (uma por linha, separadas por espaço, vírgula ou ponto e vírgula) para auditar formalmente.</p>
+          <textarea id="externalTicketsInput" class="code-textarea mono" rows="6" placeholder="01 12 23 34 45 56&#10;01 02 03 04 05 06"></textarea>
+          <div class="toolbar-row" style="margin-top: 12px;">
+            <span id="externalAuditMsg" class="hint"></span>
+            <button id="btnRunExternalAudit" class="btn primary small" type="button">Auditar Texto</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: SIMULAÇÃO MONTE CARLO ==================== -->
+      <section id="tab-simulation" class="tab-panel" role="tabpanel">
+        <div class="panel-card controls-card">
+          <div class="controls-grid sim-grid">
+            <div class="field">
+              <label for="selectDraws">Sorteios simulados</label>
+              <select id="selectDraws">
+                <option value="10000">10.000 sorteios</option>
+                <option value="50000" selected>50.000 sorteios</option>
+                <option value="100000">100.000 sorteios</option>
+                <option value="250000">250.000 sorteios</option>
+                <option value="500000">500.000 sorteios</option>
+              </select>
+              <span class="hint">Mesmos sorteios avaliados em todas as carteiras (variáveis comuns)</span>
+            </div>
+
+            <div class="field">
+              <label for="inputSimSeed">Semente (opcional)</label>
+              <input id="inputSimSeed" type="number" min="0" max="2147483647" placeholder="Aleatória" class="mono" />
+              <span class="hint">Permite repetir exatamente o experimento</span>
+            </div>
+
+            <div class="field">
+              <label for="selectClusterPool">Fechamento concentrado</label>
+              <select id="selectClusterPool">
+                <option value="12" selected>12 dezenas</option>
+                <option value="15">15 dezenas</option>
+                <option value="18">18 dezenas</option>
+                <option value="0">Desativado</option>
+              </select>
+              <span class="hint">Contraste didático de alta sobreposição</span>
+            </div>
+
+            <div class="field field-actions">
+              <button id="btnSimulate" class="btn primary" type="button">Executar Simulação</button>
+            </div>
+          </div>
+          <div id="simMetaInfo" class="toolbar-info">Execute a simulação para comparar empiricamente o empacotamento contra carteiras com sobreposição.</div>
+        </div>
+
+        <div id="simAlert" class="alert hidden" role="alert"></div>
+
+        <div id="simResultsArea" class="hidden">
+          <div class="split-grid">
+            <div class="panel-card">
+              <h2>P(≥ 1 prêmio por concurso)</h2>
+              <p class="card-desc">Empírico (± IC 95%) comparado ao teto teórico <span class="mono">N × p_prêmio</span>.</p>
+              <div id="simProbChart" class="chart-box"></div>
+            </div>
+            <div class="panel-card">
+              <h2>Concursos com 2+ prêmios simultâneos</h2>
+              <p class="card-desc">Sobreposição desvia probabilidade para prêmios duplicados no mesmo concurso.</p>
+              <div id="simMultiChart" class="chart-box"></div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h2>Resumo Comparativo</h2>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Carteira</th>
+                    <th>Máx. |Aᵢ∩Aⱼ|</th>
+                    <th>P(≥1 prêmio)</th>
+                    <th>IC 95%</th>
+                    <th>1 em …</th>
+                    <th>E[bilhetes | ganhou]</th>
+                    <th>P×E (conserv.)</th>
+                    <th>Concursos ≥2 prêmios</th>
+                    <th>Máx./conc.</th>
+                    <th>Q / Qu / S</th>
+                    <th>Média / Var.</th>
+                  </tr>
+                </thead>
+                <tbody id="simSummaryBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h2>Distribuição Hipergeométrica de Acertos (MegaPack P(60,6,2))</h2>
+            <p class="card-desc">Conferência entre frequência empírica simulada e probabilidade hipergeométrica exata por bilhete.</p>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Acertos</th>
+                    <th>Ocorrências</th>
+                    <th>Frequência empírica</th>
+                    <th>Probabilidade exata</th>
+                    <th>Desvio (p.p.)</th>
+                  </tr>
+                </thead>
+                <tbody id="simHitDistBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: BACKTEST HISTÓRICO ==================== -->
+      <section id="tab-backtest" class="tab-panel" role="tabpanel">
+        <div class="panel-card controls-card">
+          <div class="card-header">
+            <h2>Backtest Histórico (CSV / XLSX)</h2>
+          </div>
+          <p class="card-desc">
+            Envie a planilha oficial de resultados das Loterias Caixa (ou CSV equivalente) para conferir a carteira atual contra todos os concursos.
+            Colunas detectadas automaticamente (<span class="mono">Concurso</span>, <span class="mono">Data</span>, <span class="mono">Bola1..Bola6</span> / <span class="mono">D1..D6</span>).
+          </p>
+          <div class="backtest-controls">
+            <input id="backtestFileInput" type="file" accept=".csv,.xlsx,.txt" />
+            <button id="btnRunBacktest" class="btn primary" type="button">Executar Backtest</button>
+          </div>
+          <div id="backtestMetaInfo" class="toolbar-info" style="margin-top: 10px;">
+            Nenhum arquivo processado ainda.
+          </div>
+        </div>
+
+        <div id="backtestAlert" class="alert hidden" role="alert"></div>
+
+        <div id="backtestResultsArea" class="hidden">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Concursos avaliados</span>
+              <strong id="btDraws" class="kpi-value mono">—</strong>
+              <span id="btRange" class="kpi-sub">—</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Quadras / Quinas / Senas</span>
+              <strong id="btPrizes" class="kpi-value mono">—</strong>
+              <span id="btTotalPrizes" class="kpi-sub">Total de prêmios</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Máx. prêmios no concurso</span>
+              <strong id="btMaxSim" class="kpi-value mono">—</strong>
+              <span id="btExclSub" class="kpi-sub">Confirmação empírica</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Concursos premiados</span>
+              <strong id="btWinDraws" class="kpi-value mono">—</strong>
+              <span id="btWinRate" class="kpi-sub">Frequência observada</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Qui-quadrado χ²₅₉</span>
+              <strong id="btChi2" class="kpi-value mono">—</strong>
+              <span id="btPValue" class="kpi-sub">Com correção 59/54</span>
+            </div>
+          </div>
+
+          <div class="panel-card" style="margin-top: 16px;">
+            <h2>Frequência Histórica das Dezenas (Diagnóstico Descritivo)</h2>
+            <p class="card-desc" id="btChi2Note">Teste de aderência uniforme com correção de amostragem sem reposição (59/54). Sem poder preditivo.</p>
+            <div id="btFreqChart" class="chart-box"></div>
+          </div>
+
+          <div class="panel-card" style="margin-top: 16px;">
+            <h2>Concursos Premiados</h2>
+            <div id="btWinningEmpty" class="empty-state hidden">Nenhum concurso premiado neste histórico para esta carteira.</div>
+            <div class="table-wrap" id="btWinningTableWrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Concurso</th>
+                    <th>Data</th>
+                    <th>Dezenas sorteadas</th>
+                    <th>Qtd. prêmios</th>
+                    <th>Bilhete(s) e acertos</th>
+                  </tr>
+                </thead>
+                <tbody id="btWinningBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: VOLANTES 6×10 ==================== -->
+      <section id="tab-slips" class="tab-panel" role="tabpanel">
+        <div class="panel-card no-print">
+          <div class="card-header">
+            <h2>Volantes em Grade 6×10 (Modo Impressão)</h2>
+            <div class="inline-actions">
+              <button id="btnSlipExportTxt" class="btn secondary small" type="button">Baixar TXT</button>
+              <button id="btnSlipExportCsv" class="btn secondary small" type="button">Baixar CSV</button>
+              <button id="btnSlipExportJson" class="btn secondary small" type="button">Baixar JSON</button>
+              <button id="btnPrintSlips" class="btn primary small" type="button">Imprimir Volantes</button>
+            </div>
+          </div>
+          <p class="card-desc">Visualização matricial 6×10 de cada jogo gerado para conferência e preenchimento manual. A impressão oculta menus e botões automaticamente.</p>
+        </div>
+
+        <div id="slipsGrid" class="slips-grid">
+          <div class="empty-state">Gere uma carteira na aba <strong>Gerador</strong> para visualizar os volantes.</div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 6: BASE MATEMÁTICA ==================== -->
+      <section id="tab-theory" class="tab-panel" role="tabpanel">
+        <div class="panel-card">
+          <h2>Premissa Formal — Empacotamento <span class="mono">P(60, 6, 2)</span></h2>
+          <p class="prose">
+            Seja <span class="mono">V = {1, …, 60}</span> o universo de dezenas e <span class="mono">k = 6</span> o tamanho de cada bilhete.
+            O espaço amostral contém exatamente <strong class="mono">C(60, 6) = 50.063.860</strong> combinações equiprováveis.
+            Uma carteira <span class="mono">{A₁, …, Aₙ}</span> é um empacotamento <span class="mono">P(60, 6, 2)</span> quando:
+          </p>
+          <div class="formula-box mono">|Aᵢ ∩ Aⱼ| ≤ 1 &nbsp;&nbsp; ∀ i ≠ j</div>
+          <p class="prose">
+            <strong>Teorema da exclusividade de prêmio:</strong> para qualquer sorteio <span class="mono">S</span> (<span class="mono">|S| = 6</span>) e quaisquer dois bilhetes distintos <span class="mono">Aᵢ, Aⱼ</span>:
+          </p>
+          <div class="formula-box mono">|S ∩ Aᵢ| + |S ∩ Aⱼ| = |S ∩ (Aᵢ ∪ Aⱼ)| + |S ∩ (Aᵢ ∩ Aⱼ)| ≤ 6 + 1 = 7 &lt; 8</div>
+          <p class="prose">
+            Como receber prêmio exige ao menos 4 acertos, dois prêmios no mesmo concurso exigiriam soma mínima <span class="mono">4 + 4 = 8</span>.
+            Logo os eventos <span class="mono">Eᵢ = {|S ∩ Aᵢ| ≥ 4}</span> são <strong>mutuamente exclusivos</strong>, atingindo o teto teórico:
+          </p>
+          <div class="formula-box mono">P(⋃ Eᵢ) = ∑ P(Eᵢ) = N × p_prêmio</div>
+          <p class="prose">
+            <strong>Nota metodológica:</strong> esta aplicação adota estritamente combinatória pura. Não há previsões de dezenas "quentes/atrasadas", IA preditiva ou filtros anti-rateio.
+          </p>
+        </div>
+
+        <div class="split-grid">
+          <div class="panel-card">
+            <h2>Cotas Teóricas do Empacotamento</h2>
+            <div id="theoryBoundsTable"></div>
+          </div>
+          <div class="panel-card">
+            <h2>Probabilidades Exatas (1 Bilhete)</h2>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Acertos</th>
+                    <th>Combinações favoráveis</th>
+                    <th>Probabilidade</th>
+                    <th>1 em …</th>
+                  </tr>
+                </thead>
+                <tbody id="theoryHitTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      MegaPack 60 · Combinatória pura <span class="mono">P(60, 6, 2)</span> · Execução 100% local (Python / NumPy / FastAPI)
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
