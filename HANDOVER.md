@@ -74,3 +74,32 @@ Resumo do raciocínio que levou a este projeto existir, reconstruído a partir d
 
 **Próximos passos possíveis:**
 - Conectar o plugin **Chrome DevTools** e reexecutar a verificação visual automatizada de todas as abas em `http://127.0.0.1:8000`, ou abrir manualmente no navegador e subir `data/megasena_historico.csv` na aba **Backtest Histórico**.
+
+---
+
+## 2026-12-28 — Export com metadata de singletons, badge visual nos Volantes e primeiro commit git
+
+**Contexto:** usuário pediu 3 itens específicos, mantendo visual/navegador para o outro agente: (1) primeiro commit git, (2) incluir singletons no export, (3) badge visual nos Volantes.
+
+**O que foi implementado:**
+
+1. **`src/megapack/export.py`**:
+   - `tickets_to_csv(tickets, singletons=None)`: nova coluna opcional `singleton` listando a(s) dezena(s) única(s) presentes em cada bilhete (vazia se nenhuma).
+   - `tickets_to_txt(tickets, singletons=None, singletons_mode=None)`: cabeçalho comentado (`# Dezenas únicas (singletons): ...`) quando há singletons, e sufixo `<- singleton NN` nas linhas correspondentes.
+   - `build_json_export` já repassava `meta` genérico — sem mudança, mas confirmado que `singletons_placed`/`singletons_mode` passam corretamente quando a API os inclui no `meta`.
+   - Sem singletons, os três formatos ficam **byte-a-byte idênticos** ao comportamento anterior (testado).
+
+2. **`src/megapack/api.py`**: `/api/export` agora extrai `singletons_placed`/`singletons_mode` de `req.meta` (que a UI já envia como `state.meta`, vindo da resposta de `/api/generate`) e repassa aos exportadores CSV/TXT.
+
+3. **UI (`static/app.js`, `static/styles.css`)**: aba Volantes agora recebe `meta` em `renderSlipsView(tickets, meta)`. Bilhetes com singleton ganham: badge `★ singleton NN` no cabeçalho do card, classe `.has-singleton` no card (borda destacada cor `--warn`/âmbar) e a célula do número marcado com classe extra `.singleton` (cor diferente das demais marcações). Regras `@media print` dedicadas garantem que o destaque sobreviva em impressão P&B (contorno tracejado em vez de cor).
+
+4. **Testes**: novo `tests/test_export.py` (8 testes unitários do módulo de export) + 1 teste de integração em `tests/test_api.py` cobrindo o fluxo completo `/api/generate` → `/api/export` nos 3 formatos com singletons. Total: **56/56 passando**.
+
+5. **Primeiro commit git**: o repositório não tinha nenhum commit ainda. Revisado `.gitignore` (adicionadas entradas comuns: `.vscode/`, `.idea/`, `*.log`, `.coverage`, `htmlcov/` — nenhuma mudança necessária além disso, nada sensível estava sendo rastreado). Commit único `f9137c5` com todo o estado do projeto nesse ponto (meu trabalho + o do outro agente, incluindo `data/megasena_historico.csv`).
+
+**O que NÃO foi possível fazer (ambiente sem browser):**
+- Validação visual real do badge/cores no navegador. Fiz: revisão manual da sintaxe JS, checagem automática de balanceamento de parênteses/chaves/backticks, e confirmação via HTTP (`curl`) de que os elementos HTML/CSS corretos estão presentes no servidor. Mas não vi o resultado renderizado de fato — isso cai para quem tiver acesso a um navegador real (outro agente ou o usuário).
+
+**Próximos passos possíveis:**
+- Confirmar visualmente o badge de singleton na aba Volantes (cor âmbar, posição, impressão).
+- Considerar expor a coluna `singleton` do CSV também no modo concentrado com múltiplas dezenas por bilhete (já funciona — lista todas separadas por vírgula — mas vale conferir visualmente numa planilha).
