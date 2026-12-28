@@ -7,7 +7,6 @@ Stinson-style removal/reinsertion local search (plateau walks + ruin-and-recreat
 
 from __future__ import annotations
 
-import math
 import random
 import time
 from dataclasses import dataclass
@@ -40,6 +39,9 @@ class PackingResult:
     success: bool
     singletons_placed: list[int] | None = None
     singletons_mode: str | None = None
+    singleton_groups_placed: list[dict] | None = None
+    priority_target_degree: int | None = None
+    singleton_owners: dict[int, list[str]] | None = None
 
 
 def _iter_bits(mask: int) -> list[int]:
@@ -55,7 +57,7 @@ def _iter_bits(mask: int) -> list[int]:
 class _PackingState:
     """Mutable bitmask state maintaining a valid P(60, 6, 2) partial packing."""
 
-    __slots__ = ("adj", "degrees", "pair_owner", "tickets", "ticket_masks", "singletons_used")
+    __slots__ = ("adj", "degrees", "pair_owner", "tickets", "ticket_masks")
 
     def __init__(self) -> None:
         self.adj: list[int] = [0] * UNIVERSE_SIZE
@@ -64,7 +66,6 @@ class _PackingState:
         self.pair_owner: list[int] = [-1] * (UNIVERSE_SIZE * UNIVERSE_SIZE)
         self.tickets: list[tuple[int, ...]] = []
         self.ticket_masks: list[int] = []
-        self.singletons_used: set[int] = set()  # Track which singletons (0-based) have been placed
 
     def add_ticket(self, block: tuple[int, ...]) -> None:
         idx = len(self.tickets)
@@ -119,10 +120,10 @@ class _PackingState:
     ) -> tuple[int, ...] | None:
         """Build a single 6-element ticket compatible with all existing tickets.
 
-        `blocked_mask` excludes vertices (e.g. already-placed singletons) from
-        ever being chosen. `forced_vertices` requires the ticket to contain
-        exactly those vertices (used to seed singleton tickets), provided they
-        are pairwise non-adjacent and not in blocked_mask.
+        `blocked_mask` excludes vertices from ever being chosen. `forced_vertices`
+        requires the ticket to contain exactly those vertices (used to seed
+        concentrado priority tickets), provided they are pairwise non-adjacent
+        and not in blocked_mask.
         """
         adj = self.adj
         degrees = self.degrees
@@ -255,15 +256,18 @@ class _PackingState:
         return None
 
     def try_stinson_swap(
-        self, rng: random.Random, blocked_mask: int = 0
+        self,
+        rng: random.Random,
+        blocked_mask: int = 0,
+        protected_masks: frozenset[int] = frozenset(),
     ) -> tuple[int, tuple[int, ...]] | None:
         """Classic Stinson 1-conflict move for 2-(v, k, 1) packings.
 
         Find a valid 5-clique {a, b, c, d, e} of unused pairs, then pick a 6th
         vertex f that conflicts with AT MOST ONE existing pair (hence one ticket).
-        If f has 0 conflicts, return (-1, block) indicating a pure +1 expansion!
-        `blocked_mask` vertices (e.g. placed singletons) are never chosen and
-        tickets containing them are never selected as the victim to replace.
+        If f has 0 conflicts, return (-1, block) indicating a pure +1 expansion.
+        A ticket whose mask is in `protected_masks` (e.g. a concentrado
+        priority anchor) is never chosen as the victim to evict.
         """
         adj = self.adj
         owner = self.pair_owner
@@ -293,17 +297,11 @@ class _PackingState:
             return (-1, tuple(sorted(chosen + [f])))
 
         # Otherwise look for a vertex f not in chosen that conflicts with exactly 1 pair
-        # (equivalently: at most 1 vertex in chosen has bit f set in adj[x], wait:
-        # multiple vertices in chosen could belong to the SAME existing ticket!)
         chosen_mask = 0
         for x in chosen:
             chosen_mask |= 1 << x
         pool_mask = free_mask & ~chosen_mask
 
-        # Fast scan: collect candidates where exactly 1 existing ticket is hit
-        # (since chosen has no used internal pairs, any vertex f hits ticket T with
-        # |T ∩ chosen| >= 1 -> wait: |T ∩ chosen| <= 1 for each T if we want
-        # a single pair conflict, OR even better: ANY single ticket T!).
         cands = _iter_bits(pool_mask)
         rng.shuffle(cands)
         for f in cands[:24]:
@@ -322,10 +320,11 @@ class _PackingState:
                 if blocked_mask and any(
                     (blocked_mask >> v) & 1 for v in self.tickets[conflict_ticket]
                 ):
-                    continue  # never evict a ticket holding a blocked singleton
+                    continue
+                if self.ticket_masks[conflict_ticket] in protected_masks:
+                    continue
                 return (conflict_ticket, tuple(sorted(chosen + [f])))
         return None
-
 
     def rebalance_degrees(
         self,
@@ -334,35 +333,29 @@ class _PackingState:
         ideal_high: int,
         max_steps: int = 800,
         blocked_mask: int = 0,
+        protected_masks: frozenset[int] = frozenset(),
     ) -> int:
         """Reduce degree spread using invariant-preserving single-ticket replacements.
 
         Minimizes sum((deg[v] - mean)^2) without ever violating |A_i ∩ A_j| <= 1.
-        Tickets containing a `blocked_mask` vertex (e.g. placed singletons) are
-        never chosen as the victim to replace. Returns the number of accepted
-        balancing swaps.
+        A ticket whose mask is in `protected_masks` (e.g. a concentrado
+        priority anchor) is never chosen as the victim to replace. Returns
+        the number of accepted balancing swaps.
         """
         degrees = self.degrees
         accepted = 0
-        free_vertices = (
-            range(UNIVERSE_SIZE)
-            if not blocked_mask
-            else [v for v in range(UNIVERSE_SIZE) if not ((blocked_mask >> v) & 1)]
-        )
         for _ in range(max_steps):
-            # Degree bounds restricted to non-blocked vertices: a blocked
-            # singleton's fixed degree-1 must never influence convergence.
-            cur_min = min(degrees[v] for v in free_vertices)
-            cur_max = max(degrees[v] for v in free_vertices)
+            cur_min = min(degrees)
+            cur_max = max(degrees)
             if cur_min >= ideal_low and cur_max <= ideal_high:
                 break
 
-            # Choose a ticket touching the most over-represented vertices
             over_idxs = [
                 i
                 for i, t in enumerate(self.tickets)
                 if any(degrees[v] == cur_max for v in t)
                 and not (blocked_mask and any((blocked_mask >> v) & 1 for v in t))
+                and self.ticket_masks[i] not in protected_masks
             ]
             if not over_idxs:
                 break
@@ -371,7 +364,6 @@ class _PackingState:
             old_sq = sum(d * d for d in degrees)
             old_block = self.remove_at(victim_idx)
 
-            # Build a replacement strongly favoring lowest-degree vertices (<= cur_max)
             cand = self.try_build_ticket(
                 rng,
                 balanced=True,
@@ -383,18 +375,90 @@ class _PackingState:
                 self.add_ticket(cand)
                 new_sq = sum(d * d for d in degrees)
                 if new_sq <= old_sq:
-                    # Strictly better or plateau (always keeps invariant valid!)
                     if new_sq < old_sq:
                         accepted += 1
                     continue
                 self.remove_at(len(self.tickets) - 1)
 
-            # Rollback when no valid improving/neutral replacement exists
             self.add_ticket(old_block)
         return accepted
 
 
+def _promote_priority_degrees(
+    state: _PackingState,
+    priority_vertices: list[int],
+    ideal_high: int,
+    rng: random.Random,
+    max_attempts: int = 6000,
+) -> bool:
+    """Swap-promote every priority vertex to degree == ideal_high.
+
+    For an under-promoted priority vertex v (degree < ideal_high), find a
+    ticket not containing v that holds a non-priority vertex u currently at
+    the ceiling degree; if v is compatible with the ticket's other five
+    members, replace u with v. u drops from the ceiling to ideal_high - 1
+    (always >= ideal_low, since ideal_high == ideal_low + 1 whenever
+    promotion is meaningful) and v rises by one. |A_i ∩ A_j| <= 1 is
+    preserved throughout: removal is always safe and re-addition
+    re-validates full compatibility via adjacency.
+    """
+    priority_set = set(priority_vertices)
+    adj = state.adj
+    degrees = state.degrees
+    for _ in range(max_attempts):
+        under = [v for v in priority_vertices if degrees[v] < ideal_high]
+        if not under:
+            return True
+        v = rng.choice(under)
+        ticket_order = list(range(len(state.tickets)))
+        rng.shuffle(ticket_order)
+        for t_idx in ticket_order:
+            block = state.tickets[t_idx]
+            if v in block:
+                continue
+            swappable = [u for u in block if u not in priority_set and degrees[u] == ideal_high]
+            rng.shuffle(swappable)
+            moved = False
+            for u in swappable:
+                rest = [x for x in block if x != u]
+                if any((adj[x] >> v) & 1 for x in rest):
+                    continue
+                state.remove_at(t_idx)
+                state.add_ticket(tuple(sorted(rest + [v])))
+                moved = True
+                break
+            if moved:
+                break
+    return not any(degrees[v] < ideal_high for v in priority_vertices)
+
+
 SingletonMode = Literal["concentrado", "distribuido"]
+
+
+@dataclass
+class SingletonGroup:
+    """A named set of 1..60 numbers suggested by one pool member to receive
+    priority treatment: every number in the group is guaranteed the maximum
+    possible degree (`ideal_high`, e.g. 8 of 75 tickets) instead of landing
+    randomly in the low-degree bucket (7). Two modes layer on top of that
+    guarantee:
+
+    - "distribuido": numbers of the SAME group may never share a ticket with
+      each other (though each remains free to share a ticket with a number
+      from a different group).
+    - "concentrado": all numbers of the group are forced onto one shared
+      ticket (counting as one of each number's guaranteed appearances); the
+      rest of their appearances stay free, like any other number.
+
+    A number suggested by more than one person (with the same mode) is
+    treated as a single shared requirement: one ticket satisfies everyone
+    who asked for it, and the result's `singleton_owners` records every
+    name attached to that number.
+    """
+
+    name: str
+    numbers: list[int]
+    mode: SingletonMode = "distribuido"
 
 
 def generate_packing(
@@ -404,16 +468,19 @@ def generate_packing(
     time_budget_s: float = 15.0,
     singletons: list[int] | None = None,
     singletons_mode: SingletonMode = "distribuido",
+    singleton_groups: list[SingletonGroup] | None = None,
 ) -> PackingResult:
     """Generate N Mega-Sena tickets satisfying the packing invariant P(60, 6, 2).
 
     Every returned ticket is sorted ascending in 1..60, distinct, and satisfies
     |A_i ∩ A_j| <= 1 for all i != j.
 
-    `singletons` is an optional list of 1..60 numbers that must each appear
-    exactly once across the whole portfolio. In "concentrado" mode all of them
-    share a single ticket; in "distribuido" mode each gets its own dedicated
-    ticket, guaranteeing the numbers never co-occur.
+    `singletons`/`singletons_mode` is the legacy single-group form (equivalent
+    to one unnamed `SingletonGroup`). `singleton_groups` supports multiple
+    named groups (e.g. one per person in a pool), each with its own mode. See
+    `SingletonGroup` for the priority-degree semantics of each mode. A number
+    may not be claimed by both a "concentrado" and a "distribuido" group at
+    the same time.
     """
     if not isinstance(n, int) or isinstance(n, bool):
         raise ValueError("N deve ser um número inteiro.")
@@ -426,78 +493,139 @@ def generate_packing(
         )
     if strategy not in ("balanced", "random_greedy"):
         raise ValueError(f"Estratégia inválida: {strategy!r}.")
-    if singletons_mode not in ("concentrado", "distribuido"):
-        raise ValueError(f"Modo de singleton inválido: {singletons_mode!r}.")
 
-    singletons_list = sorted(set(singletons)) if singletons else []
-    for s in singletons_list:
-        if not isinstance(s, int) or isinstance(s, bool) or not (1 <= s <= UNIVERSE_SIZE):
-            raise ValueError(f"Número singleton inválido: {s!r} (deve estar entre 1 e {UNIVERSE_SIZE}).")
-    if singletons_mode == "concentrado" and len(singletons_list) > TICKET_SIZE:
+    groups: list[SingletonGroup] = list(singleton_groups) if singleton_groups else []
+    if singletons:
+        if singletons_mode not in ("concentrado", "distribuido"):
+            raise ValueError(f"Modo de singleton inválido: {singletons_mode!r}.")
+        groups.append(SingletonGroup(name="", numbers=list(singletons), mode=singletons_mode))
+
+    for g in groups:
+        if g.mode not in ("concentrado", "distribuido"):
+            raise ValueError(f"Modo de singleton inválido no grupo {g.name!r}: {g.mode!r}.")
+        if len(set(g.numbers)) != len(g.numbers):
+            raise ValueError(f"Grupo {g.name!r} tem dezenas repetidas dentro de si mesmo.")
+        for s in g.numbers:
+            if not isinstance(s, int) or isinstance(s, bool) or not (1 <= s <= UNIVERSE_SIZE):
+                raise ValueError(
+                    f"Dezena inválida no grupo {g.name!r}: {s!r} (deve estar entre 1 e {UNIVERSE_SIZE})."
+                )
+        if g.mode == "concentrado" and len(g.numbers) > TICKET_SIZE:
+            raise ValueError(
+                f"Grupo {g.name!r} em modo concentrado aceita no máximo {TICKET_SIZE} dezenas."
+            )
+
+    concentrado_idxs = [i for i, g in enumerate(groups) if g.mode == "concentrado"]
+    distribuido_idxs = [i for i, g in enumerate(groups) if g.mode == "distribuido"]
+
+    # A number may belong to both a concentrado and a distribuido group at
+    # once (e.g. two pool members sharing a suggested number but choosing
+    # different modes): the concentrado ticket is built honoring the
+    # distribuido forbidden-pair constraints already pre-seeded into
+    # adjacency (see `_seed_forbidden_pairs`), so both requirements are
+    # satisfied simultaneously without conflict.
+    conc_owners: dict[int, list[int]] = {}
+    for i in concentrado_idxs:
+        for num in groups[i].numbers:
+            conc_owners.setdefault(num, []).append(i)
+
+    # Union-Find merge of concentrado groups sharing a number (they must land
+    # on the same physical ticket).
+    parent = list(range(len(groups)))
+
+    def _find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def _union(a: int, b: int) -> None:
+        ra, rb = _find(a), _find(b)
+        if ra != rb:
+            parent[ra] = rb
+
+    for idxs in conc_owners.values():
+        for a, b in zip(idxs, idxs[1:]):
+            _union(a, b)
+
+    merged_concentrado: dict[int, dict] = {}
+    for i in concentrado_idxs:
+        root = _find(i)
+        entry = merged_concentrado.setdefault(root, {"names": [], "numbers": set()})
+        if groups[i].name:
+            entry["names"].append(groups[i].name)
+        entry["numbers"].update(groups[i].numbers)
+    concentrado_merged_list = list(merged_concentrado.values())
+    for entry in concentrado_merged_list:
+        if len(entry["numbers"]) > TICKET_SIZE:
+            raise ValueError(
+                f"Grupos concentrados {entry['names']} compartilham dezenas e juntos somam "
+                f"{len(entry['numbers'])} dezenas distintas, mais que {TICKET_SIZE} (um bilhete)."
+            )
+    if len(concentrado_merged_list) > n:
         raise ValueError(
-            f"Modo concentrado aceita no máximo {TICKET_SIZE} singletons (um bilhete inteiro)."
+            "N é menor que o número de bilhetes concentrados necessários para os grupos de prioridade."
         )
-    singleton_tickets_needed = 1 if (singletons_list and singletons_mode == "concentrado") else len(singletons_list)
-    if singleton_tickets_needed > n:
-        raise ValueError("N é menor que o número de bilhetes necessários para os singletons.")
+
+    # For distribuido numbers: map each number -> OTHER numbers sharing any of
+    # its original groups (these can never land on the same ticket as it).
+    dist_peers: dict[int, set[int]] = {}
+    for i in distribuido_idxs:
+        nums = groups[i].numbers
+        for num in nums:
+            dist_peers.setdefault(num, set()).update(x for x in nums if x != num)
+
+    owner_names: dict[int, list[str]] = {}
+    for g in groups:
+        for num in g.numbers:
+            owner_names.setdefault(num, []).append(g.name or "(sem nome)")
+
+    all_owned_numbers: set[int] = set()
+    for g in groups:
+        all_owned_numbers.update(g.numbers)
+    all_owned_0based = [v - 1 for v in sorted(all_owned_numbers)]
 
     actual_seed = seed if seed is not None else random.SystemRandom().randrange(0, 2**31 - 1)
     rng = random.Random(actual_seed)
     balanced = strategy == "balanced"
     start_time = time.perf_counter()
 
-    singletons_0based = [s - 1 for s in singletons_list]
-    singletons_blocked_mask = 0
-    for v in singletons_0based:
-        singletons_blocked_mask |= 1 << v
-
-    # Singletons have degree 1 by construction, which is excluded from the
-    # ideal-balance target: the remaining marks are spread over the free
-    # (non-singleton) numbers only.
-    free_count = UNIVERSE_SIZE - len(singletons_0based)
-    free_marks = n * TICKET_SIZE - len(singletons_0based)
-    ideal_low = free_marks // free_count
-    ideal_high = math.ceil(free_marks / free_count)
+    total_marks = n * TICKET_SIZE
+    ideal_low = total_marks // UNIVERSE_SIZE
+    ideal_high = ideal_low if total_marks % UNIVERSE_SIZE == 0 else ideal_low + 1
+    high_slots = total_marks - UNIVERSE_SIZE * ideal_low
     use_strict_balance = balanced and (n <= 85)
+    needs_promotion = bool(all_owned_0based) and high_slots > 0
 
-    def _free_degree_spread(degrees: list[int]) -> tuple[int, int]:
-        """Min/max degree restricted to non-singleton vertices."""
-        if not singletons_0based:
-            return min(degrees), max(degrees)
-        free_degrees = [d for v, d in enumerate(degrees) if not ((singletons_blocked_mask >> v) & 1)]
-        return min(free_degrees), max(free_degrees)
+    if needs_promotion and len(all_owned_0based) > high_slots:
+        raise ValueError(
+            f"Combinação inviável: {len(all_owned_0based)} dezenas priorizadas para N={n} apostas, "
+            f"mas apenas {high_slots} dezenas podem ter o grau máximo ({ideal_high}) simultaneamente "
+            f"(as outras {UNIVERSE_SIZE - high_slots} ficam em grau {ideal_low}). "
+            f"Reduza para no máximo {high_slots} dezenas priorizadas, ou aumente N."
+        )
 
-    def _place_singletons(state: _PackingState) -> bool:
-        """Seed state with the required singleton ticket(s). Returns success."""
-        if not singletons_0based:
-            return True
-        if singletons_mode == "concentrado":
+    def _seed_forbidden_pairs(state: _PackingState) -> None:
+        """Pre-populate adjacency with same-group ("distribuido") forbidden
+        pairs before any ticket is built, so they can never co-occur —
+        without creating a ticket or incrementing any degree."""
+        for num, peers in dist_peers.items():
+            v = num - 1
+            for p in peers:
+                w = p - 1
+                state.adj[v] |= 1 << w
+                state.adj[w] |= 1 << v
+
+    def _seed_concentrado_tickets(state: _PackingState) -> bool:
+        """Force one shared ticket per merged concentrado group."""
+        for entry in concentrado_merged_list:
+            forced = tuple(sorted(num - 1 for num in entry["numbers"]))
             block = state.try_build_ticket(
-                rng, balanced=False, max_backtracks=200, forced_vertices=tuple(singletons_0based)
+                rng, balanced=False, max_backtracks=300, forced_vertices=forced
             )
             if block is None:
                 return False
             state.add_ticket(block)
-        else:
-            all_singleton_mask = 0
-            for v in singletons_0based:
-                all_singleton_mask |= 1 << v
-            order = singletons_0based[:]
-            rng.shuffle(order)
-            for s in order:
-                # Block every OTHER singleton (placed or not yet placed) so two
-                # singletons never land on the same ticket in distributed mode.
-                other_singletons_mask = all_singleton_mask & ~(1 << s)
-                block = state.try_build_ticket(
-                    rng,
-                    balanced=False,
-                    max_backtracks=200,
-                    forced_vertices=(s,),
-                    blocked_mask=other_singletons_mask,
-                )
-                if block is None:
-                    return False
-                state.add_ticket(block)
         return True
 
     best_tickets: list[tuple[int, ...]] = []
@@ -508,27 +636,24 @@ def generate_packing(
     while (time.perf_counter() - start_time) < time_budget_s:
         restarts += 1
         state = _PackingState()
+        _seed_forbidden_pairs(state)
 
-        if not _place_singletons(state):
+        if not _seed_concentrado_tickets(state):
             continue  # unlucky draw; retry with a fresh state
-        blocked_mask = singletons_blocked_mask
+
+        # The concentrado anchor tickets (just seeded, one per merged group)
+        # must never be evicted by the Stinson hill-climb or the degree
+        # rebalancer below — only their content identifies them, since
+        # ticket indices shift as other tickets are added/removed.
+        protected_masks = frozenset(
+            state.ticket_masks[i] for i in range(len(concentrado_merged_list))
+        )
 
         # Phase 1: Constructive greedy fill
         while len(state.tickets) < n:
-            block = state.try_build_ticket(
-                rng,
-                balanced=balanced,
-                max_backtracks=24,
-                blocked_mask=blocked_mask,
-            )
+            block = state.try_build_ticket(rng, balanced=balanced, max_backtracks=24)
             if block is None:
-                block = state.try_build_ticket(
-                    rng,
-                    balanced=False,
-                    max_backtracks=60,
-                    prefer_compat=True,
-                    blocked_mask=blocked_mask,
-                )
+                block = state.try_build_ticket(rng, balanced=False, max_backtracks=60, prefer_compat=True)
             if block is None:
                 break
             state.add_ticket(block)
@@ -536,14 +661,21 @@ def generate_packing(
         if len(state.tickets) == n:
             if use_strict_balance:
                 swaps_accepted += state.rebalance_degrees(
-                    rng, ideal_low, ideal_high, max_steps=1200, blocked_mask=blocked_mask
+                    rng, ideal_low, ideal_high, max_steps=1200, protected_masks=protected_masks
                 )
-            free_min, free_max = _free_degree_spread(state.degrees)
-            spread = free_max - free_min
+            ok_balance = (not use_strict_balance) or (
+                min(state.degrees) >= ideal_low and max(state.degrees) <= ideal_high
+            )
+            ok_promotion = (
+                _promote_priority_degrees(state, all_owned_0based, ideal_high, rng)
+                if needs_promotion
+                else True
+            )
+            spread = max(state.degrees) - min(state.degrees)
             if spread < best_deg_spread or len(best_tickets) < n:
                 best_tickets = state.tickets[:]
                 best_deg_spread = spread
-            if (not use_strict_balance) or (free_min >= ideal_low and free_max <= ideal_high):
+            if ok_balance and ok_promotion:
                 break
             continue
 
@@ -555,7 +687,7 @@ def generate_packing(
             if (step & 63) == 0 and (time.perf_counter() - start_time) >= time_budget_s:
                 break
 
-            move = state.try_stinson_swap(rng, blocked_mask=blocked_mask)
+            move = state.try_stinson_swap(rng, protected_masks=protected_masks)
             if move is None:
                 continue
 
@@ -565,13 +697,7 @@ def generate_packing(
                 state.add_ticket(new_block)
                 swaps_accepted += 1
                 while len(state.tickets) < n:
-                    extra = state.try_build_ticket(
-                        rng,
-                        balanced=False,
-                        max_backtracks=50,
-                        prefer_compat=True,
-                        blocked_mask=blocked_mask,
-                    )
+                    extra = state.try_build_ticket(rng, balanced=False, max_backtracks=50, prefer_compat=True)
                     if extra is None:
                         break
                     state.add_ticket(extra)
@@ -579,39 +705,48 @@ def generate_packing(
                 state.remove_at(victim_idx)
                 state.add_ticket(new_block)
                 swaps_accepted += 1
-                # Periodically check whether removing/replacing unlocked a fresh +1 block
                 if (step & 15) == 0 and len(state.tickets) < n:
-                    extra = state.try_build_ticket(
-                        rng,
-                        balanced=False,
-                        max_backtracks=40,
-                        prefer_compat=True,
-                        blocked_mask=blocked_mask,
-                    )
+                    extra = state.try_build_ticket(rng, balanced=False, max_backtracks=40, prefer_compat=True)
                     if extra is not None:
                         state.add_ticket(extra)
 
             if len(state.tickets) > len(best_tickets):
                 best_tickets = state.tickets[:]
-                free_min, free_max = _free_degree_spread(state.degrees)
-                best_deg_spread = free_max - free_min
+                best_deg_spread = max(state.degrees) - min(state.degrees)
         if len(state.tickets) == n:
             if use_strict_balance:
                 swaps_accepted += state.rebalance_degrees(
-                    rng, ideal_low, ideal_high, max_steps=1200, blocked_mask=blocked_mask
+                    rng, ideal_low, ideal_high, max_steps=1200, protected_masks=protected_masks
                 )
-            free_min, free_max = _free_degree_spread(state.degrees)
-            spread = free_max - free_min
+            ok_balance = (not use_strict_balance) or (
+                min(state.degrees) >= ideal_low and max(state.degrees) <= ideal_high
+            )
+            ok_promotion = (
+                _promote_priority_degrees(state, all_owned_0based, ideal_high, rng)
+                if needs_promotion
+                else True
+            )
+            spread = max(state.degrees) - min(state.degrees)
             if spread < best_deg_spread:
                 best_tickets = state.tickets[:]
                 best_deg_spread = spread
-            if (not use_strict_balance) or (free_min >= ideal_low and free_max <= ideal_high):
+            if ok_balance and ok_promotion:
                 break
-            continue  # imperfect balance; retry with a fresh restart
+            continue  # imperfect balance/promotion; retry with a fresh restart
 
     elapsed_ms = (time.perf_counter() - start_time) * 1000.0
     # Convert from 0-based internal representation to sorted 1..60 tickets
     formatted = sorted([[v + 1 for v in t] for t in best_tickets])
+
+    flat_singletons = sorted(all_owned_numbers) if all_owned_numbers else None
+    # Legacy single-mode field: only meaningful when every group agrees on one mode.
+    distinct_modes = {g.mode for g in groups}
+    flat_mode = next(iter(distinct_modes)) if len(distinct_modes) == 1 else None
+    groups_placed = (
+        [{"name": g.name, "numbers": sorted(g.numbers), "mode": g.mode} for g in groups]
+        if groups
+        else None
+    )
 
     return PackingResult(
         tickets=formatted,
@@ -622,8 +757,11 @@ def generate_packing(
         elapsed_ms=round(elapsed_ms, 2),
         restarts=restarts,
         swaps_accepted=swaps_accepted,
-        singletons_placed=singletons_list if singletons_list else None,
-        singletons_mode=singletons_mode if singletons_list else None,
+        singletons_placed=flat_singletons,
+        singletons_mode=flat_mode,
+        singleton_groups_placed=groups_placed,
+        priority_target_degree=ideal_high if groups else None,
+        singleton_owners=owner_names if groups else None,
         success=(len(formatted) == n),
     )
 

@@ -103,3 +103,47 @@ Resumo do raciocínio que levou a este projeto existir, reconstruído a partir d
 **Próximos passos possíveis:**
 - Confirmar visualmente o badge de singleton na aba Volantes (cor âmbar, posição, impressão).
 - Considerar expor a coluna `singleton` do CSV também no modo concentrado com múltiplas dezenas por bilhete (já funciona — lista todas separadas por vírgula — mas vale conferir visualmente numa planilha).
+
+---
+
+## 2026-12-28 (continuação) — Pivô para "grupos de prioridade" multi-pessoa (EM ANDAMENTO, com bug conhecido)
+
+**Contexto:** o projeto virou um bolão de 15 pessoas. Em vez de "singleton = aparece 1x" (inviável para N=75 com muitas dezenas — provei matematicamente que o teto era ~11-18 dezenas), o usuário propôs uma ideia melhor: cada dezena sugerida por alguém é **garantida no grau máximo** (`ideal_high`, ex: 8 de 75 apostas) em vez de cair aleatoriamente no grupo de grau baixo (7). Isso escala até ~30 dezenas priorizadas em N=75 (qualquer uma das 30 "vagas" de grau 8), bem mais folgado que o modelo antigo.
+
+Dois modos continuam disponíveis por pessoa/grupo (usuário disse gostar mais do concentrado, mas quer as duas opções):
+- **distribuído**: dezenas da MESMA pessoa nunca dividem um bilhete entre si (mas podem dividir com dezena de outra pessoa).
+- **concentrado**: todas as dezenas da pessoa forçadas em 1 bilhete único (compartilhado); as outras ~7 aparições de cada dezena ficam livres.
+
+Dataset real usado para testar (`scripts/debug_priority_groups.py`):
+- Alice (concentrado): 01, 09, 25, 42
+- Soso (distribuído): 04, 08, 21, 23, 49, 53
+- Isabelle (concentrado): 06, 19, 27, 56
+- Esaú (distribuído): 37, 21, 54, 42, 35, 10
+- Números compartilhados: **21** (Soso+Esaú, mesmo modo) e **42** (Alice concentrado + Esaú distribuído — modos cruzados). Usuário confirmou: "compartilhar o bilhete" — um único bilhete satisfaz as duas pessoas ao mesmo tempo, sem duplicar dados, só a exibição mostra os dois nomes.
+
+**`src/megapack/generator.py` foi totalmente reescrito** (commit atual):
+- Removida a lógica antiga de "bloquear" dezenas singleton do resto da geração (não existe mais `blocked_mask` para isso).
+- `_seed_forbidden_pairs`: pré-popula `state.adj` com os pares proibidos (mesma pessoa, modo distribuído) ANTES de qualquer bilhete ser construído — sem criar bilhete nem incrementar grau. Isso reaproveita toda a infraestrutura de checagem de adjacência já existente (`try_build_ticket`, `try_stinson_swap`) sem precisar modificá-la.
+- `_seed_concentrado_tickets`: força 1 bilhete por grupo concentrado (mesclado via Union-Find quando duas pessoas concentrado compartilham uma dezena).
+- `_promote_priority_degrees`: depois da construção normal + rebalanceamento, troca bilhetes para empurrar toda dezena priorizada ao grau `ideal_high`.
+- **Bug corrigido nesta sessão:** o bilhete "âncora" concentrado podia ser removido pelo Stinson hill-climbing ou pelo rebalanceador de grau (ambos não sabiam que aquele bilhete era protegido). Corrigido com um novo parâmetro `protected_masks` (conjunto de máscaras de bilhetes, não índices — já que índices mudam a cada remoção) passado para `try_stinson_swap` e `rebalance_degrees`, calculado logo após a semeadura e nunca mais tocado.
+- Removida a antiga checagem de "não pode misturar modos na mesma dezena" (era desnecessária no modelo novo — uma dezena compartilhada entre um grupo concentrado e um distribuído funciona naturalmente, já que a adjacência pré-semeada do distribuído já impede os pares proibidos mesmo dentro do bilhete âncora concentrado).
+
+**BUG AINDA NÃO RESOLVIDO (reproduzível, ver `scripts/debug_priority_groups.py`):**
+Rodando com o dataset real acima em N=75 seed=42, o resultado final (`success=True`, todos os 75 bilhetes, zero violação de `|Aᵢ∩Aⱼ|≤1`) ainda mostra:
+1. A dezena **42** (compartilhada Alice/Esaú) aparece em pelo menos 1 bilhete junto com outra dezena do Esaú (35 ou 10) — violação da regra "distribuído nunca coexiste com a mesma pessoa". O bilhete-âncora da Alice está correto; o problema é numa das OUTRAS ~7 aparições soltas do 42.
+2. Algumas dezenas priorizadas (ex: 10, 19, 21, 54) ficam presas em grau 7 em vez de 8 — a promoção não converge 100% dentro do orçamento de tempo/restarts.
+3. Performance ruim: ~20 segundos e ~23 reinícios para esse caso (vs. ~10ms sem grupos) — sintoma de que o solver está "brigando" bastante, provavelmente por causa do mesmo bug.
+
+Hipóteses já **descartadas** (não é aqui o bug): direção dos bits em `_seed_forbidden_pairs`, propagação do `avail` na DFS de `try_build_ticket`, checagem de compatibilidade em `_promote_priority_degrees`, limpeza de bits em `remove_at` (só limpa bits do próprio bilhete removido, nunca toca bits pré-semeados fantasmas).
+
+**Suspeita mais forte, ainda não confirmada:** o branch de "conflito único" do `try_stinson_swap` (a parte que localiza um `f` que conflita com exatamente 1 bilhete real via `pair_owner`) — pares pré-semeados (fantasmas, sem bilhete de verdade) ficam com `pair_owner == -1`, o mesmo valor-sentinela usado para "nenhum conflito ainda". Minha análise até agora sugere que esse caso é descartado corretamente (`conflict_ticket != -1` dá falso), mas pode haver uma combinação de 2+ conflitos (um fantasma + um real) em alguma ordem que escapa da checagem — **vale instrumentar com prints/asserts logo após cada fase (seed, phase 1, phase 2, rebalance, promoção) rodando `scripts/debug_priority_groups.py`** para achar exatamente em qual fase a violação aparece pela primeira vez.
+
+**O que NÃO foi tocado ainda** (pendente, só depois do bug acima resolvido):
+- `src/megapack/api.py`: ainda só aceita o modelo legado flat (`singletons`/`singletons_mode`); falta o campo `singleton_groups` (lista de `{name, numbers, mode}`) no `GenerateRequest` e repasse para `generate_packing`.
+- `src/megapack/export.py`: falta parâmetro `owners` (nome das pessoas) no CSV/TXT — o usuário pediu explicitamente para mostrar o nome de quem sugeriu cada dezena.
+- `src/megapack/static/{index.html,app.js,styles.css}`: UI ainda tem o campo único antigo (uma lista de números + 1 modo); precisa virar uma lista dinâmica de "pessoas" (nome + números + modo por pessoa), com os bilhetes-âncora concentrado destacados e os nomes aparecendo nos volantes.
+- `tests/test_generator.py` e `tests/test_api.py`: os testes antigos de singleton (`test_singletons_distribuido`, etc.) vão falhar com a semântica nova (esperam grau 1, não grau 8) — precisam ser reescritos.
+- Nenhum commit de teste novo foi feito ainda; os testes antigos no repo **ainda refletem o modelo velho** e vão quebrar contra o `generator.py` atual — rodar `pytest` vai mostrar isso.
+
+**Para continuar nesta outra máquina:** puxar o repo, rodar `python scripts/debug_priority_groups.py` para reproduzir o bug imediatamente, instrumentar como sugerido acima, corrigir, só então seguir para api.py/export.py/UI/testes conforme a lista "não tocado ainda".
