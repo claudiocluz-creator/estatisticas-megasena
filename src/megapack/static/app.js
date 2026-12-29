@@ -955,6 +955,144 @@
       </tr>`;
   }
 
+  // ---------- Dia de Sorte (DiaPack 31) ----------
+  const dsState = { tickets: [], months: [], meta: null };
+
+  async function generateDiaDeSorte() {
+    const n = parseInt($("dsInputN").value, 10);
+    const ovRaw = $("dsSelectOv").value;
+    const max_overlap = ovRaw === "auto" ? null : parseInt(ovRaw, 10);
+    const seedRaw = $("dsInputSeed").value.trim();
+    const seed = seedRaw === "" ? null : parseInt(seedRaw, 10);
+
+    showAlert("dsAlert", null);
+    const btn = $("btnDsGenerate");
+    btn.disabled = true;
+    btn.textContent = "Gerando…";
+
+    try {
+      const data = await apiJson("/api/diadesorte/generate", {
+        method: "POST",
+        body: JSON.stringify({ n, max_overlap, seed, time_budget_s: 10.0 }),
+      });
+      dsState.tickets = data.tickets;
+      dsState.months = data.months;
+      dsState.meta = data.meta;
+      renderDiaDeSorte(data);
+      $("btnDsBacktest").disabled = false;
+      $("btnDsSimulate").disabled = false;
+      showToast(`Dia de Sorte: ${data.meta.achieved_n} jogos gerados (${data.meta.elapsed_ms.toFixed(0)} ms).`);
+    } catch (err) {
+      showAlert("dsAlert", err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Gerar Dia de Sorte";
+    }
+  }
+
+  function renderDiaDeSorte(data) {
+    $("dsResultsArea").classList.remove("hidden");
+    const a = data.audit;
+    const m = data.meta;
+    $("dsMetaInfo").innerHTML =
+      `<strong>${m.achieved_n}</strong> jogos · |Aᵢ∩Aⱼ| ≤ <strong>${m.max_overlap_target}</strong> · semente <span class="mono">${m.seed}</span> · <span class="mono">${fmtNum(m.elapsed_ms, 1)} ms</span> · ${m.restarts} reinício(s)`;
+
+    const st = $("dsKpiStatus");
+    st.textContent = a.valid ? "VÁLIDO" : "VIOLAÇÃO";
+    st.className = `kpi-value mono ${a.valid ? "ok" : "err"}`;
+    $("dsKpiOv").textContent = `Máx. |Aᵢ∩Aⱼ|: ${a.max_overlap_found} (${a.violation_count} viol.)`;
+    $("dsKpiCost").textContent = `R$ ${fmtNum(a.total_cost, 2)}`;
+    $("dsKpiProb").textContent = `${fmtNum(a.collision_analysis.p_any_prize_lower_pct, 2)}%–${fmtNum(a.collision_analysis.p_any_prize_upper_pct, 2)}%`;
+    $("dsKpiCollision").textContent = `Colisões par-a-par: ${fmtInt(a.collision_analysis.sum_pair_collision_draws)} sort.`;
+    $("dsKpiPairs").textContent = fmtPct(a.coverage.pair_coverage_pct, 2);
+    $("dsKpiPairsSub").textContent = `${a.coverage.pairs_covered} / ${a.coverage.total_pairs} pares`;
+    $("dsKpiMonths").textContent = `${a.months.distinct_months} / 12`;
+    $("dsKpiMonthsSub").textContent = a.months.guaranteed_month_hit
+      ? "100% chance de 1 Mês/sorteio"
+      : `${a.months.distinct_months}/12 chance de Mês/sorteio`;
+
+    $("dsTicketsContainer").innerHTML = data.tickets
+      .map((t, i) => {
+        const balls = t.map((d) => `<span class="ball">${pad2(d)}</span>`).join("");
+        const month = data.months[i] || "";
+        return `<div class="ticket-row"><span class="ticket-idx">#${i + 1}</span><div class="ball-group">${balls}</div><span class="status-pill" style="margin-left:auto;">${month}</span></div>`;
+      })
+      .join("");
+  }
+
+  async function runDsBacktest() {
+    if (!dsState.tickets.length) return;
+    const btn = $("btnDsBacktest");
+    btn.disabled = true;
+    btn.textContent = "Conferindo…";
+    try {
+      const bt = await apiJson("/api/diadesorte/backtest", {
+        method: "POST",
+        body: JSON.stringify({ tickets: dsState.tickets, months: dsState.months }),
+      });
+      $("dsBacktestCard").classList.remove("hidden");
+      $("dsBtSummary").textContent =
+        `Concursos ${bt.first_contest}..${bt.last_contest} (${bt.first_date} → ${bt.last_date}) · ${bt.draws_with_number_prize} concursos com prêmio 4+ (${fmtNum(bt.empirical_p_number_prize_pct, 2)}%) · máx. simultâneo: ${bt.max_number_prizes_single_draw}.`;
+      $("dsBtBody").innerHTML = `
+        <tr>
+          <td class="mono">${fmtInt(bt.hits_4)}</td>
+          <td class="mono">${fmtInt(bt.hits_5)}</td>
+          <td class="mono">${fmtInt(bt.hits_6)}</td>
+          <td class="mono">${fmtInt(bt.hits_7)}</td>
+          <td class="mono">${fmtInt(bt.month_hits)}</td>
+          <td class="mono">${fmtInt(bt.draws_multi_number_prize)}</td>
+          <td class="mono">R$ ${fmtNum(bt.total_cost_brl, 2)}</td>
+          <td class="mono">R$ ${fmtNum(bt.fixed_return_brl, 2)} (${fmtNum(bt.fixed_recovery_pct, 1)}%)</td>
+          <td class="mono">${fmtNum(bt.chi_square.chi2_corrected, 2)} (p=${fmtNum(bt.chi_square.p_value, 4)})</td>
+        </tr>`;
+      showToast("Backtest do Dia de Sorte concluído.");
+    } catch (err) {
+      showAlert("dsAlert", err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Backtest (1.383 conc.)";
+    }
+  }
+
+  async function runDsSimulate() {
+    if (!dsState.tickets.length) return;
+    const btn = $("btnDsSimulate");
+    btn.disabled = true;
+    btn.textContent = "Simulando…";
+    try {
+      const mc = await apiJson("/api/diadesorte/simulate", {
+        method: "POST",
+        body: JSON.stringify({ tickets: dsState.tickets, n_draws: 50000 }),
+      });
+      $("dsSimCard").classList.remove("hidden");
+      $("dsSimBody").innerHTML = ["packing", "random"]
+        .map((k) => mc.portfolios[k])
+        .map(
+          (p) => `
+          <tr>
+            <td><strong>${p.label}</strong></td>
+            <td class="mono">${fmtNum(p.empirical_p_any_prize_pct, 3)}%</td>
+            <td class="mono">${p.empirical_odds ? fmtNum(p.empirical_odds, 2) : "—"}</td>
+            <td class="mono">${fmtNum(p.mean_prizes_given_win, 4)}</td>
+            <td class="mono">${fmtInt(p.draws_multi_prize)}</td>
+            <td class="mono">${p.max_prizes_single_draw}</td>
+            <td class="mono">${fmtInt(p.hits_4)} / ${fmtInt(p.hits_5)} / ${fmtInt(p.hits_6)} / ${fmtInt(p.hits_7)}</td>
+          </tr>`,
+        )
+        .join("");
+      showToast("Simulação Dia de Sorte concluída.");
+    } catch (err) {
+      showAlert("dsAlert", err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Monte Carlo (50k)";
+    }
+  }
+
+  $("btnDsGenerate").addEventListener("click", generateDiaDeSorte);
+  $("btnDsBacktest").addEventListener("click", runDsBacktest);
+  $("btnDsSimulate").addEventListener("click", runDsSimulate);
+
   // ---------- Boot ----------
   loadTheory().catch(() => {});
   generatePortfolio();

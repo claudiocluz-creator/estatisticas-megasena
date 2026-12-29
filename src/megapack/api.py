@@ -13,6 +13,15 @@ from pydantic import BaseModel, Field
 from .auditor import audit_packing
 from .backtest import parse_historical_draws, run_historical_backtest
 from .constants import DEFAULT_N, JOHNSON_BOUND
+from .diadesorte import (
+    DS_EXACT_MAX_OV1,
+    DS_MAX_UI_N,
+    audit_diadesorte,
+    backtest_diadesorte,
+    compute_diadesorte_theory,
+    generate_diadesorte_packing,
+    simulate_diadesorte,
+)
 from .export import build_json_export, tickets_to_csv, tickets_to_txt
 from .generator import SingletonGroup, generate_packing, generate_random_portfolio
 from .math_core import compute_theoretical_metrics
@@ -244,6 +253,75 @@ def api_export(req: ExportRequest):
         content=payload,
         headers={"Content-Disposition": 'attachment; filename="megapack60_apostas.json"'},
     )
+
+
+class DSGenerateRequest(BaseModel):
+    n: int = Field(default=9, ge=1, le=DS_MAX_UI_N)
+    max_overlap: int | None = Field(default=None, ge=0, le=6)
+    seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    time_budget_s: float = Field(default=8.0, ge=0.5, le=20.0)
+
+
+class DSBacktestRequest(BaseModel):
+    tickets: list[list[int]] = Field(..., min_length=1, max_length=DS_MAX_UI_N)
+    months: list[str] = Field(..., min_length=1, max_length=DS_MAX_UI_N)
+
+
+class DSSimulateRequest(BaseModel):
+    tickets: list[list[int]] = Field(..., min_length=1, max_length=DS_MAX_UI_N)
+    n_draws: int = Field(default=50_000, ge=100, le=500_000)
+    seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
+
+
+@app.get("/api/diadesorte/theory")
+def api_ds_theory(n: int = 9) -> dict[str, Any]:
+    if n < 1 or n > DS_MAX_UI_N:
+        raise HTTPException(status_code=422, detail=f"N deve estar entre 1 e {DS_MAX_UI_N}.")
+    return compute_diadesorte_theory(n)
+
+
+@app.post("/api/diadesorte/generate")
+def api_ds_generate(req: DSGenerateRequest) -> dict[str, Any]:
+    try:
+        res = generate_diadesorte_packing(
+            n=req.n,
+            max_overlap=req.max_overlap,
+            seed=req.seed,
+            time_budget_s=req.time_budget_s,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "tickets": res.tickets,
+        "months": res.months,
+        "meta": {
+            "target_n": res.target_n,
+            "achieved_n": res.achieved_n,
+            "max_overlap_target": res.max_overlap_target,
+            "exact_max_ov1": DS_EXACT_MAX_OV1,
+            "seed": res.seed,
+            "elapsed_ms": res.elapsed_ms,
+            "restarts": res.restarts,
+            "success": res.success,
+        },
+        "audit": audit_diadesorte(res.tickets, res.months, max_overlap_allowed=res.max_overlap_target),
+    }
+
+
+@app.post("/api/diadesorte/backtest")
+def api_ds_backtest(req: DSBacktestRequest) -> dict[str, Any]:
+    try:
+        return backtest_diadesorte(req.tickets, req.months)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Arquivo data/diadesorte_historico.csv não encontrado.") from exc
+
+
+@app.post("/api/diadesorte/simulate")
+def api_ds_simulate(req: DSSimulateRequest) -> dict[str, Any]:
+    try:
+        return simulate_diadesorte(req.tickets, n_draws=req.n_draws, seed=req.seed)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 if STATIC_DIR.exists():

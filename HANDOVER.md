@@ -193,3 +193,30 @@ Hipóteses já **descartadas** (não é aqui o bug): direção dos bits em `_see
   - Aba **Volantes 6×10**: âncora da Alice (`★ âncora Alice`) e dezena compartilhada (`★ 42(Alice+Esau)`) com borda e células âmbar corretas sem quebrar layout.
   - Demais abas (`Auditoria Formal`, `Laboratório Monte Carlo`, `Backtest Histórico`, `Base Matemática`) e alternância tema Claro/Escuro validadas visualmente.
   - Ajustes finos aplicados após a inspeção: adicionado favicon SVG inline (elimina 404 de `/favicon.ico`), espaçamento superior/divisor em `#simMetaInfo` na aba Monte Carlo, e `id`/`name`/`aria-label` nos campos dinâmicos dos grupos de prioridade.
+
+---
+
+## 2026-12-29 — DiaPack 31: Estudo completo e gerador do Dia de Sorte (`D(2, 7, 31) = 9`)
+
+**O que foi implementado:**
+
+1. **Base histórica oficial (`data/diadesorte_historico.csv`):**
+   - **1.383 concursos completos** (`1` em `19/05/2018` → `1383` em `28/12/2026`), zero lacunas internas, conferido contra a API oficial da Caixa.
+   - Diagnóstico descritivo: `chi2_30` das dezenas com correção `30/24 = 1,25` = **`34,11`** (`p = 0,2764`); `chi2_11` dos 12 Meses da Sorte = **`11,18`** (`p = 0,4285`). Totalmente compatível com sorteio uniforme.
+
+2. **Prova matemática + solver (`src/megapack/diadesorte.py`):**
+   - Cota de variância $\sum d_v(d_v - 1) \le N(N-1)$ prova que para `N = 10` o mínimo é `94 > 90` (**impossível** com `|Aᵢ ∩ Aⱼ| ≤ 1`). Logo **$D(2, 7, 31) \le 9$** (muito mais apertado que a cota ingênua de Johnson `22`).
+   - Simulated Annealing encontrou **`N = 9` exato** (`|Aᵢ ∩ Aⱼ| ≤ 1`), provando o ótimo global **`D(2, 7, 31) = 9`**.
+   - Para `N ≥ 10` (ex.: `N = 12` cobrindo os 12 Meses da Sorte), usa automaticamente `|Aᵢ ∩ Aⱼ| ≤ 2` (`P(31, 7, 3)`).
+   - Cálculo exato de colisões de Quadras (`4+4 = 8`): `400 / 2.629.575` (`0,0152%`) por par com `|∩| = 1`, zero colisões `5+4`.
+   - Resultados empíricos (50.000 sorteios MC + 1.383 concursos reais):
+     - **`N = 9` (`|∩| ≤ 1`, R$ 22,50/conc.):** MC **`25,65%`** (`1 em 3,90`) vs **`22,48%`** aleatória (**+14,1% relativo**); colisões caem de `1.671` para `251`. Backtest: `342` quadras, `31` quinas, `1.055` meses.
+     - **`N = 12` (`|∩| ≤ 2`, R$ 30,00/conc.):** MC **`32,14%`** (`1 em 3,11`) vs **`29,17%`** aleatória (**+10,2% relativo**); `1.383 / 1.383` meses acertados (`100%`). Backtest: `427` quadras, `35` quinas.
+
+3. **API (`src/megapack/api.py`):** novos endpoints `/api/diadesorte/{theory,generate,backtest,simulate}`.
+4. **UI (`src/megapack/static/{index.html,app.js}`):** nova aba **Dia de Sorte** integrada ao tema escuro/claro (gerador, KPIs com limites de Bonferroni e Meses da Sorte, backtest nos 1.383 concursos e Monte Carlo 50k).
+5. **Testes (`tests/test_diadesorte.py`):** 5 novos testes cobrindo cota de variância, ótimo exato `N = 9`, cobertura de 12 meses em `N = 12`, rejeição de `N = 10` com `max_overlap = 1`, backtest e simulação.
+
+**Verificação:**
+- **`pytest`:** **68/68 passaram** em `17,19 s` (1 warning de deprecação do `starlette.testclient`).
+- Smoke test `uvicorn`: `ds_exact_max=9`, `tab_present=True`.

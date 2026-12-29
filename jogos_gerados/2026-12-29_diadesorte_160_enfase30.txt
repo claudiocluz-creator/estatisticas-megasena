@@ -1,0 +1,164 @@
+DiaPack 31 - 160 jogos do Dia de Sorte com enfase de 30% em dezenas quentes
+Dezenas enfatizadas (mais sorteadas no historico): 06, 08, 11, 20, 24, 27, 29
+Seed: 42 | Sobreposicao maxima: 3 | Custo: R$ 400.00
+
+Jogo 001: 01 - 02 - 03 - 12 - 25 - 27 - 29  | Dezembro  <- enfase: 27, 29
+Jogo 002: 01 - 02 - 06 - 11 - 22 - 24 - 26  | Julho  <- enfase: 6, 11, 24
+Jogo 003: 01 - 02 - 06 - 15 - 17 - 19 - 30  | Fevereiro  <- enfase: 6
+Jogo 004: 01 - 02 - 07 - 08 - 18 - 29 - 31  | Novembro  <- enfase: 8, 29
+Jogo 005: 01 - 02 - 07 - 16 - 17 - 22 - 27  | Abril  <- enfase: 27
+Jogo 006: 01 - 02 - 08 - 14 - 27 - 28 - 30  | Junho  <- enfase: 8, 27
+Jogo 007: 01 - 03 - 04 - 08 - 14 - 25 - 31  | Maio  <- enfase: 8
+Jogo 008: 01 - 03 - 04 - 11 - 22 - 23 - 30  | Março  <- enfase: 11
+Jogo 009: 01 - 03 - 05 - 13 - 14 - 24 - 27  | Agosto  <- enfase: 24, 27
+Jogo 010: 01 - 03 - 06 - 08 - 10 - 18 - 24  | Outubro  <- enfase: 6, 8, 24
+Jogo 011: 01 - 03 - 07 - 08 - 12 - 13 - 23  | Janeiro  <- enfase: 8
+Jogo 012: 01 - 03 - 10 - 11 - 15 - 21 - 29  | Setembro  <- enfase: 11, 29
+Jogo 013: 01 - 04 - 06 - 12 - 13 - 14 - 18  | Julho  <- enfase: 6
+Jogo 014: 01 - 04 - 07 - 10 - 25 - 26 - 27  | Dezembro  <- enfase: 27
+Jogo 015: 01 - 04 - 08 - 11 - 17 - 19 - 20  | Setembro  <- enfase: 8, 11, 20
+Jogo 016: 01 - 04 - 10 - 13 - 15 - 24 - 30  | Agosto  <- enfase: 24
+Jogo 017: 01 - 05 - 08 - 11 - 15 - 22 - 27  | Outubro  <- enfase: 8, 11, 27
+Jogo 018: 01 - 06 - 07 - 11 - 20 - 29 - 30  | Fevereiro  <- enfase: 6, 11, 20, 29
+Jogo 019: 01 - 06 - 09 - 13 - 15 - 20 - 25  | Março  <- enfase: 6, 20
+Jogo 020: 01 - 06 - 14 - 19 - 23 - 25 - 26  | Abril  <- enfase: 6
+Jogo 021: 01 - 06 - 17 - 20 - 22 - 28 - 31  | Novembro  <- enfase: 6, 20
+Jogo 022: 01 - 07 - 12 - 15 - 19 - 20 - 26  | Maio  <- enfase: 20
+Jogo 023: 01 - 08 - 09 - 10 - 11 - 23 - 26  | Junho  <- enfase: 8, 11
+Jogo 024: 01 - 08 - 09 - 12 - 20 - 21 - 24  | Janeiro  <- enfase: 8, 20, 24
+Jogo 025: 01 - 08 - 10 - 20 - 22 - 25 - 29  | Julho  <- enfase: 8, 20, 29
+Jogo 026: 01 - 08 - 12 - 16 - 18 - 26 - 27  | Maio  <- enfase: 8, 27
+Jogo 027: 01 - 09 - 10 - 12 - 14 - 15 - 27  | Dezembro  <- enfase: 27
+Jogo 028: 01 - 09 - 17 - 19 - 24 - 26 - 27  | Janeiro  <- enfase: 24, 27
+Jogo 029: 01 - 10 - 13 - 17 - 27 - 29 - 31  | Março  <- enfase: 27, 29
+Jogo 030: 01 - 11 - 14 - 15 - 20 - 24 - 31  | Abril  <- enfase: 11, 20, 24
+Jogo 031: 01 - 11 - 16 - 21 - 24 - 27 - 30  | Novembro  <- enfase: 11, 24, 27
+Jogo 032: 01 - 13 - 20 - 23 - 24 - 28 - 29  | Outubro  <- enfase: 20, 24, 29
+Jogo 033: 01 - 15 - 17 - 18 - 22 - 24 - 29  | Agosto  <- enfase: 24, 29
+Jogo 034: 02 - 03 - 04 - 05 - 08 - 10 - 26  | Junho  <- enfase: 8
+Jogo 035: 02 - 03 - 05 - 12 - 20 - 24 - 31  | Fevereiro  <- enfase: 20, 24
+Jogo 036: 02 - 03 - 08 - 09 - 13 - 24 - 30  | Setembro  <- enfase: 8, 24
+Jogo 037: 02 - 03 - 09 - 11 - 15 - 16 - 25  | Outubro  <- enfase: 11
+Jogo 038: 02 - 04 - 05 - 09 - 11 - 19 - 24  | Maio  <- enfase: 11, 24
+Jogo 039: 02 - 04 - 05 - 13 - 25 - 27 - 30  | Fevereiro  <- enfase: 27
+Jogo 040: 02 - 04 - 07 - 11 - 12 - 16 - 20  | Junho  <- enfase: 11, 20
+Jogo 041: 02 - 04 - 08 - 11 - 21 - 27 - 29  | Março  <- enfase: 8, 11, 27, 29
+Jogo 042: 02 - 04 - 09 - 13 - 17 - 20 - 22  | Julho  <- enfase: 20
+Jogo 043: 02 - 05 - 06 - 11 - 23 - 27 - 28  | Setembro  <- enfase: 6, 11, 27
+Jogo 044: 02 - 05 - 10 - 14 - 17 - 20 - 27  | Abril  <- enfase: 20, 27
+Jogo 045: 02 - 05 - 12 - 15 - 22 - 28 - 29  | Janeiro  <- enfase: 29
+Jogo 046: 02 - 05 - 19 - 20 - 21 - 23 - 25  | Agosto  <- enfase: 20
+Jogo 047: 02 - 06 - 07 - 12 - 13 - 19 - 21  | Dezembro  <- enfase: 6
+Jogo 048: 02 - 06 - 07 - 16 - 23 - 30 - 31  | Novembro  <- enfase: 6
+Jogo 049: 02 - 06 - 08 - 17 - 18 - 20 - 26  | Abril  <- enfase: 6, 8, 20
+Jogo 050: 02 - 06 - 09 - 10 - 19 - 25 - 27  | Setembro  <- enfase: 6, 27
+Jogo 051: 02 - 06 - 15 - 20 - 21 - 24 - 29  | Dezembro  <- enfase: 6, 20, 24, 29
+Jogo 052: 02 - 07 - 09 - 20 - 23 - 27 - 29  | Junho  <- enfase: 20, 27, 29
+Jogo 053: 02 - 08 - 13 - 16 - 25 - 28 - 31  | Julho  <- enfase: 8
+Jogo 054: 02 - 08 - 16 - 20 - 21 - 22 - 30  | Janeiro  <- enfase: 8, 20
+Jogo 055: 02 - 08 - 18 - 19 - 22 - 23 - 27  | Fevereiro  <- enfase: 8, 27
+Jogo 056: 02 - 10 - 11 - 17 - 19 - 21 - 22  | Agosto  <- enfase: 11
+Jogo 057: 02 - 11 - 13 - 17 - 24 - 25 - 29  | Março  <- enfase: 11, 24, 29
+Jogo 058: 02 - 11 - 14 - 18 - 19 - 25 - 30  | Novembro  <- enfase: 11
+Jogo 059: 02 - 11 - 15 - 17 - 26 - 27 - 31  | Maio  <- enfase: 11, 27
+Jogo 060: 02 - 11 - 19 - 20 - 28 - 29 - 31  | Outubro  <- enfase: 11, 20, 29
+Jogo 061: 03 - 04 - 06 - 11 - 20 - 25 - 28  | Março  <- enfase: 6, 11, 20
+Jogo 062: 03 - 04 - 07 - 14 - 20 - 24 - 29  | Junho  <- enfase: 20, 24, 29
+Jogo 063: 03 - 04 - 08 - 15 - 16 - 18 - 29  | Outubro  <- enfase: 8, 29
+Jogo 064: 03 - 04 - 11 - 12 - 13 - 21 - 24  | Abril  <- enfase: 11, 24
+Jogo 065: 03 - 05 - 06 - 08 - 11 - 12 - 14  | Maio  <- enfase: 6, 8, 11
+Jogo 066: 03 - 05 - 07 - 13 - 20 - 21 - 28  | Setembro  <- enfase: 20
+Jogo 067: 03 - 05 - 09 - 15 - 19 - 27 - 31  | Julho  <- enfase: 27
+Jogo 068: 03 - 05 - 10 - 17 - 18 - 25 - 29  | Fevereiro  <- enfase: 29
+Jogo 069: 03 - 05 - 14 - 22 - 23 - 28 - 31  | Agosto
+Jogo 070: 03 - 06 - 07 - 10 - 22 - 28 - 30  | Novembro  <- enfase: 6
+Jogo 071: 03 - 06 - 08 - 09 - 21 - 23 - 27  | Dezembro  <- enfase: 6, 8, 27
+Jogo 072: 03 - 06 - 10 - 12 - 15 - 20 - 23  | Janeiro  <- enfase: 6, 20
+Jogo 073: 03 - 06 - 12 - 17 - 24 - 25 - 26  | Julho  <- enfase: 6, 24
+Jogo 074: 03 - 06 - 13 - 18 - 19 - 20 - 31  | Abril  <- enfase: 6, 20
+Jogo 075: 03 - 07 - 08 - 11 - 20 - 27 - 31  | Novembro  <- enfase: 8, 11, 20, 27
+Jogo 076: 03 - 08 - 10 - 14 - 16 - 19 - 27  | Outubro  <- enfase: 8, 27
+Jogo 077: 03 - 08 - 11 - 19 - 22 - 24 - 28  | Agosto  <- enfase: 8, 11, 24
+Jogo 078: 03 - 10 - 14 - 21 - 24 - 26 - 30  | Fevereiro  <- enfase: 24
+Jogo 079: 03 - 11 - 12 - 17 - 18 - 27 - 28  | Dezembro  <- enfase: 11, 27
+Jogo 080: 03 - 11 - 16 - 23 - 24 - 29 - 31  | Maio  <- enfase: 11, 24, 29
+Jogo 081: 03 - 18 - 21 - 26 - 27 - 29 - 31  | Março  <- enfase: 27, 29
+Jogo 082: 03 - 20 - 22 - 24 - 25 - 27 - 30  | Junho  <- enfase: 20, 24, 27
+Jogo 083: 04 - 05 - 06 - 18 - 20 - 22 - 29  | Janeiro  <- enfase: 6, 20, 29
+Jogo 084: 04 - 05 - 16 - 17 - 21 - 26 - 28  | Setembro
+Jogo 085: 04 - 06 - 07 - 08 - 10 - 20 - 21  | Novembro  <- enfase: 6, 8, 20
+Jogo 086: 04 - 06 - 08 - 09 - 15 - 19 - 28  | Abril  <- enfase: 6, 8
+Jogo 087: 04 - 06 - 10 - 11 - 19 - 26 - 29  | Dezembro  <- enfase: 6, 11, 29
+Jogo 088: 04 - 06 - 13 - 22 - 24 - 25 - 31  | Setembro  <- enfase: 6, 24
+Jogo 089: 04 - 06 - 17 - 20 - 23 - 24 - 27  | Maio  <- enfase: 6, 20, 24, 27
+Jogo 090: 04 - 07 - 09 - 11 - 17 - 27 - 30  | Fevereiro  <- enfase: 11, 27
+Jogo 091: 04 - 07 - 09 - 21 - 23 - 24 - 26  | Agosto  <- enfase: 24
+Jogo 092: 04 - 07 - 19 - 20 - 23 - 28 - 30  | Março  <- enfase: 20
+Jogo 093: 04 - 08 - 09 - 20 - 26 - 29 - 30  | Janeiro  <- enfase: 8, 20, 29
+Jogo 094: 04 - 08 - 12 - 14 - 17 - 21 - 22  | Julho  <- enfase: 8
+Jogo 095: 04 - 09 - 10 - 18 - 20 - 24 - 28  | Junho  <- enfase: 20, 24
+Jogo 096: 04 - 12 - 15 - 24 - 26 - 27 - 28  | Outubro  <- enfase: 24, 27
+Jogo 097: 04 - 14 - 15 - 22 - 23 - 27 - 29  | Agosto  <- enfase: 27, 29
+Jogo 098: 04 - 14 - 16 - 19 - 24 - 26 - 31  | Novembro  <- enfase: 24
+Jogo 099: 04 - 18 - 19 - 21 - 24 - 29 - 30  | Setembro  <- enfase: 24, 29
+Jogo 100: 05 - 06 - 07 - 09 - 18 - 23 - 25  | Julho  <- enfase: 6
+Jogo 101: 05 - 06 - 09 - 11 - 20 - 26 - 31  | Abril  <- enfase: 6, 11, 20
+Jogo 102: 05 - 06 - 09 - 16 - 21 - 22 - 24  | Março  <- enfase: 6, 24
+Jogo 103: 05 - 06 - 10 - 21 - 27 - 29 - 30  | Maio  <- enfase: 6, 27, 29
+Jogo 104: 05 - 06 - 12 - 13 - 16 - 26 - 29  | Fevereiro  <- enfase: 6, 29
+Jogo 105: 05 - 07 - 08 - 14 - 18 - 19 - 20  | Dezembro  <- enfase: 8, 20
+Jogo 106: 05 - 07 - 11 - 18 - 24 - 28 - 29  | Junho  <- enfase: 11, 24, 29
+Jogo 107: 05 - 07 - 16 - 20 - 25 - 29 - 31  | Outubro  <- enfase: 20, 29
+Jogo 108: 05 - 08 - 13 - 15 - 17 - 20 - 29  | Janeiro  <- enfase: 8, 20, 29
+Jogo 109: 05 - 08 - 14 - 23 - 24 - 26 - 29  | Abril  <- enfase: 8, 24, 29
+Jogo 110: 05 - 08 - 18 - 24 - 25 - 27 - 31  | Agosto  <- enfase: 8, 24, 27
+Jogo 111: 05 - 09 - 14 - 15 - 21 - 25 - 29  | Junho  <- enfase: 29
+Jogo 112: 05 - 10 - 11 - 12 - 16 - 25 - 27  | Novembro  <- enfase: 11, 27
+Jogo 113: 05 - 10 - 12 - 15 - 18 - 21 - 24  | Janeiro  <- enfase: 24
+Jogo 114: 05 - 11 - 12 - 17 - 22 - 24 - 30  | Dezembro  <- enfase: 11, 24
+Jogo 115: 05 - 15 - 18 - 20 - 23 - 26 - 28  | Fevereiro  <- enfase: 20
+Jogo 116: 06 - 07 - 08 - 09 - 14 - 24 - 31  | Março  <- enfase: 6, 8, 24
+Jogo 117: 06 - 07 - 10 - 11 - 13 - 17 - 23  | Setembro  <- enfase: 6, 11
+Jogo 118: 06 - 07 - 10 - 14 - 16 - 18 - 29  | Julho  <- enfase: 6, 29
+Jogo 119: 06 - 07 - 15 - 17 - 18 - 21 - 27  | Maio  <- enfase: 6, 27
+Jogo 120: 06 - 08 - 11 - 13 - 18 - 21 - 22  | Outubro  <- enfase: 6, 8, 11
+Jogo 121: 06 - 08 - 11 - 15 - 23 - 24 - 25  | Novembro  <- enfase: 6, 8, 11, 24
+Jogo 122: 06 - 08 - 12 - 15 - 16 - 17 - 31  | Março  <- enfase: 6, 8
+Jogo 123: 06 - 08 - 14 - 17 - 25 - 27 - 29  | Abril  <- enfase: 6, 8, 27, 29
+Jogo 124: 06 - 08 - 21 - 25 - 26 - 30 - 31  | Fevereiro  <- enfase: 6, 8
+Jogo 125: 06 - 09 - 12 - 22 - 27 - 29 - 31  | Maio  <- enfase: 6, 27, 29
+Jogo 126: 06 - 09 - 14 - 16 - 20 - 27 - 28  | Setembro  <- enfase: 6, 20, 27
+Jogo 127: 06 - 10 - 16 - 22 - 23 - 26 - 27  | Dezembro  <- enfase: 6, 27
+Jogo 128: 06 - 11 - 12 - 18 - 23 - 26 - 30  | Agosto  <- enfase: 6, 11
+Jogo 129: 06 - 11 - 14 - 17 - 21 - 24 - 28  | Julho  <- enfase: 6, 11, 24
+Jogo 130: 06 - 16 - 19 - 22 - 25 - 28 - 29  | Junho  <- enfase: 6, 29
+Jogo 131: 07 - 08 - 10 - 12 - 17 - 24 - 27  | Janeiro  <- enfase: 8, 24, 27
+Jogo 132: 07 - 08 - 11 - 16 - 22 - 26 - 29  | Outubro  <- enfase: 8, 11, 29
+Jogo 133: 07 - 08 - 15 - 16 - 20 - 24 - 28  | Agosto  <- enfase: 8, 20, 24
+Jogo 134: 07 - 09 - 13 - 16 - 19 - 24 - 29  | Março  <- enfase: 24, 29
+Jogo 135: 07 - 10 - 11 - 12 - 19 - 30 - 31  | Setembro  <- enfase: 11
+Jogo 136: 07 - 13 - 14 - 18 - 22 - 23 - 24  | Maio  <- enfase: 24
+Jogo 137: 07 - 13 - 14 - 26 - 27 - 29 - 30  | Junho  <- enfase: 27, 29
+Jogo 138: 08 - 09 - 11 - 16 - 19 - 21 - 31  | Janeiro  <- enfase: 8, 11
+Jogo 139: 08 - 09 - 14 - 18 - 22 - 28 - 29  | Outubro  <- enfase: 8, 29
+Jogo 140: 08 - 11 - 13 - 19 - 23 - 29 - 30  | Dezembro  <- enfase: 8, 11, 29
+Jogo 141: 08 - 12 - 13 - 20 - 22 - 27 - 28  | Fevereiro  <- enfase: 8, 20, 27
+Jogo 142: 08 - 12 - 21 - 23 - 28 - 29 - 31  | Novembro  <- enfase: 8, 29
+Jogo 143: 08 - 14 - 16 - 17 - 18 - 24 - 30  | Abril  <- enfase: 8, 24
+Jogo 144: 09 - 10 - 14 - 20 - 22 - 30 - 31  | Julho  <- enfase: 20
+Jogo 145: 09 - 11 - 13 - 14 - 15 - 17 - 19  | Outubro  <- enfase: 11
+Jogo 146: 09 - 12 - 15 - 23 - 24 - 29 - 30  | Dezembro  <- enfase: 24, 29
+Jogo 147: 09 - 13 - 14 - 24 - 25 - 26 - 28  | Janeiro  <- enfase: 24
+Jogo 148: 09 - 16 - 18 - 25 - 27 - 29 - 30  | Setembro  <- enfase: 27, 29
+Jogo 149: 10 - 13 - 15 - 20 - 21 - 26 - 27  | Maio  <- enfase: 20, 27
+Jogo 150: 10 - 13 - 16 - 18 - 19 - 21 - 28  | Março
+Jogo 151: 10 - 15 - 24 - 25 - 28 - 29 - 31  | Novembro  <- enfase: 24, 29
+Jogo 152: 10 - 18 - 23 - 27 - 28 - 30 - 31  | Abril  <- enfase: 27
+Jogo 153: 11 - 12 - 14 - 19 - 20 - 23 - 27  | Julho  <- enfase: 11, 20, 27
+Jogo 154: 11 - 12 - 15 - 20 - 21 - 28 - 30  | Agosto  <- enfase: 11, 20
+Jogo 155: 11 - 13 - 15 - 16 - 27 - 28 - 29  | Fevereiro  <- enfase: 11, 27, 29
+Jogo 156: 11 - 13 - 19 - 22 - 25 - 26 - 27  | Junho  <- enfase: 11, 27
+Jogo 157: 11 - 16 - 18 - 20 - 24 - 25 - 26  | Janeiro  <- enfase: 11, 20, 24
+Jogo 158: 12 - 16 - 17 - 19 - 20 - 29 - 30  | Agosto  <- enfase: 20, 29
+Jogo 159: 13 - 16 - 17 - 20 - 21 - 23 - 31  | Abril  <- enfase: 20
+Jogo 160: 17 - 22 - 23 - 25 - 26 - 29 - 31  | Dezembro  <- enfase: 29

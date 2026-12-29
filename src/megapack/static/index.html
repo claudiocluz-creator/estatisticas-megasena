@@ -33,6 +33,7 @@
       <button class="tab" data-tab="simulation" role="tab" aria-selected="false">Laboratório Monte Carlo</button>
       <button class="tab" data-tab="backtest" role="tab" aria-selected="false">Backtest Histórico</button>
       <button class="tab" data-tab="slips" role="tab" aria-selected="false">Volantes 6×10</button>
+      <button class="tab" data-tab="diadesorte" role="tab" aria-selected="false">Dia de Sorte</button>
       <button class="tab" data-tab="theory" role="tab" aria-selected="false">Base Matemática</button>
     </nav>
 
@@ -455,6 +456,130 @@
                 <tbody id="theoryHitTableBody"></tbody>
               </table>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 7: DIA DE SORTE (DiaPack 31) ==================== -->
+      <section id="tab-diadesorte" class="tab-panel" role="tabpanel">
+        <div class="panel-card controls-card">
+          <div class="card-header">
+            <h2>DiaPack 31 — Dia de Sorte (7 de 31 + Mês da Sorte)</h2>
+          </div>
+          <p class="card-desc">
+            Ótimo exato provado pela cota de variância: <strong class="mono">D(2, 7, 31) = 9</strong> para <span class="mono">|Aᵢ ∩ Aⱼ| ≤ 1</span> (muito mais apertado que a cota de Johnson 22).
+            Para <span class="mono">N ≥ 10</span> (ex.: <span class="mono">12</span> jogos para cobrir os 12 meses), usa-se automaticamente <span class="mono">|Aᵢ ∩ Aⱼ| ≤ 2</span> (<span class="mono">P(31,7,3)</span>).
+          </p>
+          <div class="controls-grid">
+            <div class="field">
+              <label for="dsInputN">Número de apostas (<span class="mono">N</span>)</label>
+              <input id="dsInputN" type="number" min="1" max="24" value="9" class="mono" />
+              <span class="hint">≤ 9: sobreposição ≤ 1 · ≥ 10: sobreposição ≤ 2 (12 garante 1 mês)</span>
+            </div>
+            <div class="field">
+              <label for="dsSelectOv">Sobreposição máxima</label>
+              <select id="dsSelectOv">
+                <option value="auto" selected>Automática (mais apertada)</option>
+                <option value="1">≤ 1 (máx. exato N = 9)</option>
+                <option value="2">≤ 2 (P(31,7,3))</option>
+              </select>
+              <span class="hint">Custo: R$ 2,50 por bilhete</span>
+            </div>
+            <div class="field">
+              <label for="dsInputSeed">Semente (opcional)</label>
+              <input id="dsInputSeed" type="number" min="0" max="2147483647" placeholder="Aleatória" class="mono" />
+              <span class="hint">Reproduz exatamente o conjunto</span>
+            </div>
+            <div class="field field-actions">
+              <button id="btnDsGenerate" class="btn primary" type="button">Gerar Dia de Sorte</button>
+            </div>
+          </div>
+          <div class="toolbar-row">
+            <div id="dsMetaInfo" class="toolbar-info">Gere uma carteira DiaPack 31 para auditar, simular e rodar backtest nos 1.383 concursos reais.</div>
+            <div class="export-group">
+              <button id="btnDsBacktest" class="btn secondary small" type="button" disabled>Backtest (1.383 conc.)</button>
+              <button id="btnDsSimulate" class="btn secondary small" type="button" disabled>Monte Carlo (50k)</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="dsAlert" class="alert hidden" role="alert"></div>
+
+        <div id="dsResultsArea" class="hidden">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Empacotamento</span>
+              <strong id="dsKpiStatus" class="kpi-value mono">—</strong>
+              <span id="dsKpiOv" class="kpi-sub">—</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Custo total</span>
+              <strong id="dsKpiCost" class="kpi-value mono">—</strong>
+              <span class="kpi-sub">R$ 2,50 por aposta</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">P(≥ 1 prêmio 4+)</span>
+              <strong id="dsKpiProb" class="kpi-value mono">—</strong>
+              <span id="dsKpiCollision" class="kpi-sub">Limites de Bonferroni</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Cobertura de pares</span>
+              <strong id="dsKpiPairs" class="kpi-value mono">—</strong>
+              <span id="dsKpiPairsSub" class="kpi-sub">De 465 pares possíveis</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Meses da Sorte</span>
+              <strong id="dsKpiMonths" class="kpi-value mono">—</strong>
+              <span id="dsKpiMonthsSub" class="kpi-sub">Distribuição balanceada</span>
+            </div>
+          </div>
+
+          <div class="panel-card" style="margin-top: 16px;">
+            <h2>Jogos Gerados + Mês da Sorte</h2>
+            <div id="dsTicketsContainer" class="tickets-list"></div>
+          </div>
+        </div>
+
+        <div id="dsBacktestCard" class="panel-card hidden">
+          <h2>Backtest Histórico — Dia de Sorte (1.383 concursos oficiais)</h2>
+          <p id="dsBtSummary" class="card-desc"></p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>4 acertos</th>
+                  <th>5 acertos</th>
+                  <th>6 acertos</th>
+                  <th>7 acertos</th>
+                  <th>Meses acertados</th>
+                  <th>Concursos ≥ 2 prêmios</th>
+                  <th>Custo total</th>
+                  <th>Retorno fixo (4+5+mês)</th>
+                  <th>χ²₃₀ (corr. 5/4)</th>
+                </tr>
+              </thead>
+              <tbody id="dsBtBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="dsSimCard" class="panel-card hidden">
+          <h2>Monte Carlo — DiaPack vs Aleatória (50.000 sorteios)</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Carteira</th>
+                  <th>P(≥ 1 prêmio 4+)</th>
+                  <th>1 em …</th>
+                  <th>E[prêmios | ganhou]</th>
+                  <th>Conc. ≥ 2 prêmios</th>
+                  <th>Máx./conc.</th>
+                  <th>4 / 5 / 6 / 7 acertos</th>
+                </tr>
+              </thead>
+              <tbody id="dsSimBody"></tbody>
+            </table>
           </div>
         </div>
       </section>
