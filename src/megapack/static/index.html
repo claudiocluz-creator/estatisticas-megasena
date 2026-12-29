@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MegaPack 60 — Empacotamento Combinatório P(60, 6, 2)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230ea5e9'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='monospace' font-weight='800' font-size='20' fill='%2307131d'%3EP%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -69,26 +70,15 @@
             </div>
           </div>
 
-          <div class="controls-grid">
-            <div class="field">
-              <label for="inputSingletons">Dezenas únicas (singletons)</label>
-              <input id="inputSingletons" type="text" placeholder="ex: 6, 23, 27" class="mono" />
-              <span class="hint">Cada dezena listada aparece exatamente 1× em toda a carteira</span>
-            </div>
-
-            <div class="field">
-              <label>Modo de distribuição</label>
-              <div class="radio-row">
-                <label class="radio-option">
-                  <input type="radio" name="singletonsMode" value="distribuido" checked />
-                  Distribuído <span class="hint-inline">(cada dezena em um bilhete diferente)</span>
-                </label>
-                <label class="radio-option">
-                  <input type="radio" name="singletonsMode" value="concentrado" />
-                  Concentrado <span class="hint-inline">(todas no mesmo bilhete)</span>
-                </label>
+          <div class="priority-groups-section">
+            <div class="priority-groups-header">
+              <div>
+                <label class="priority-title">Grupos de prioridade (bolão)</label>
+                <span class="hint">Cada dezena sugerida é garantida no grau máximo (ex: 8 em 75 apostas). No modo <strong>Distribuído</strong>, dezenas da mesma pessoa nunca dividem bilhete; no <strong>Concentrado</strong>, formam um bilhete-âncora.</span>
               </div>
+              <button id="btnAddGroup" class="btn secondary small" type="button">+ Adicionar pessoa</button>
             </div>
+            <div id="priorityGroupsList" class="priority-groups-list"></div>
           </div>
 
           <div class="toolbar-row">
@@ -256,7 +246,7 @@
               <button id="btnSimulate" class="btn primary" type="button">Executar Simulação</button>
             </div>
           </div>
-          <div id="simMetaInfo" class="toolbar-info">Execute a simulação para comparar empiricamente o empacotamento contra carteiras com sobreposição.</div>
+          <div id="simMetaInfo" class="toolbar-info" style="margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);">Execute a simulação para comparar empiricamente o empacotamento contra carteiras com sobreposição.</div>
         </div>
 
         <div id="simAlert" class="alert hidden" role="alert"></div>

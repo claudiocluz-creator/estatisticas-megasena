@@ -59,3 +59,25 @@ def test_json_export_passes_through_meta_singletons():
     payload = build_json_export(TICKETS, audit={"valid": True}, meta=meta)
     assert payload["metadata"]["singletons_placed"] == [6, 23, 27]
     assert payload["metadata"]["singletons_mode"] == "distribuido"
+
+
+def test_csv_with_owners_annotates_shared_and_string_keys():
+    tickets = [[1, 9, 25, 42, 50, 60], [10, 11, 12, 13, 14, 15]]
+    owners = {"1": ["Alice"], "42": ["Alice", "Esau"]}
+    content = tickets_to_csv(tickets, singletons=[1, 42], owners=owners)
+    lines = content.splitlines()
+    assert lines[0] == "bilhete,d1,d2,d3,d4,d5,d6,singleton"
+    assert lines[1].endswith(",01 (Alice); 42 (Alice+Esau)")
+    assert lines[2].endswith(",")
+
+
+def test_txt_with_owners_header_and_suffix():
+    tickets = [[1, 9, 25, 42, 50, 60], [10, 11, 12, 13, 14, 15]]
+    owners = {1: ["Alice"], 42: ["Alice", "Esau"]}
+    content = tickets_to_txt(tickets, singletons=[1, 42], owners=owners)
+    lines = content.strip().splitlines()
+    assert lines[0].startswith("# Dezenas priorizadas (bolão):")
+    assert "01 (Alice)" in lines[0]
+    assert "42 (Alice+Esau)" in lines[0]
+    assert "<- 01 (Alice), 42 (Alice+Esau)" in lines[2]
+    assert "<-" not in lines[3]

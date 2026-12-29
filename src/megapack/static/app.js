@@ -8,6 +8,7 @@
     filterNumber: null,
     searchQuery: "",
     theory: null,
+    priorityGroups: [],
   };
 
   // ---------- Helpers ----------
@@ -101,6 +102,63 @@
       .map((s) => parseInt(s, 10));
   }
 
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderPriorityGroups() {
+    const list = $("priorityGroupsList");
+    if (!list) return;
+    if (!state.priorityGroups.length) {
+      list.innerHTML = `<div class="priority-groups-empty">Nenhum grupo adicionado — carteira puramente balanceada.</div>`;
+      return;
+    }
+    list.innerHTML = state.priorityGroups
+      .map(
+        (g, idx) => `
+        <div class="priority-group-row" data-idx="${idx}">
+          <input type="text" id="pg-name-${idx}" name="pg_name_${idx}" aria-label="Nome do grupo ${idx + 1}" class="pg-name" placeholder="Nome (ex: Alice)" value="${escapeHtml(g.name)}" maxlength="60" />
+          <input type="text" id="pg-numbers-${idx}" name="pg_numbers_${idx}" aria-label="Dezenas do grupo ${idx + 1}" class="pg-numbers mono" placeholder="Dezenas (ex: 01, 09, 25, 42)" value="${escapeHtml(g.numbersRaw)}" />
+          <select id="pg-mode-${idx}" name="pg_mode_${idx}" aria-label="Modo do grupo ${idx + 1}" class="pg-mode">
+            <option value="distribuido"${g.mode === "distribuido" ? " selected" : ""}>Distribuído</option>
+            <option value="concentrado"${g.mode === "concentrado" ? " selected" : ""}>Concentrado</option>
+          </select>
+          <button type="button" class="btn secondary small btn-remove-group" title="Remover grupo" aria-label="Remover grupo">×</button>
+        </div>`,
+      )
+      .join("");
+
+    list.querySelectorAll(".priority-group-row").forEach((row) => {
+      const idx = parseInt(row.dataset.idx, 10);
+      row.querySelector(".pg-name").addEventListener("input", (e) => {
+        state.priorityGroups[idx].name = e.target.value;
+      });
+      row.querySelector(".pg-numbers").addEventListener("input", (e) => {
+        state.priorityGroups[idx].numbersRaw = e.target.value;
+      });
+      row.querySelector(".pg-mode").addEventListener("change", (e) => {
+        state.priorityGroups[idx].mode = e.target.value;
+      });
+      row.querySelector(".btn-remove-group").addEventListener("click", () => {
+        state.priorityGroups.splice(idx, 1);
+        renderPriorityGroups();
+      });
+    });
+  }
+
+  $("btnAddGroup")?.addEventListener("click", () => {
+    state.priorityGroups.push({ name: "", numbersRaw: "", mode: "distribuido" });
+    renderPriorityGroups();
+    const inputs = $("priorityGroupsList").querySelectorAll(".pg-name");
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  });
+
+  renderPriorityGroups();
+
   async function generatePortfolio() {
     const n = parseInt($("inputN").value, 10);
     const strategy = $("selectStrategy").value;
@@ -112,20 +170,29 @@
       return;
     }
 
-    const singletonsRaw = $("inputSingletons").value;
-    const singletons = parseSingletons(singletonsRaw);
-    if (singletons.some((s) => Number.isNaN(s) || s < 1 || s > 60)) {
-      showAlert("genAlert", "Dezenas únicas devem ser números entre 1 e 60, separados por vírgula.");
-      return;
-    }
-    if (new Set(singletons).size !== singletons.length) {
-      showAlert("genAlert", "Há dezenas repetidas na lista de dezenas únicas.");
-      return;
-    }
-    const singletonsMode = document.querySelector('input[name="singletonsMode"]:checked').value;
-    if (singletonsMode === "concentrado" && singletons.length > 6) {
-      showAlert("genAlert", "Modo concentrado aceita no máximo 6 dezenas únicas (um bilhete inteiro).");
-      return;
+    const singletonGroups = [];
+    for (let i = 0; i < state.priorityGroups.length; i += 1) {
+      const g = state.priorityGroups[i];
+      const numbers = parseSingletons(g.numbersRaw);
+      if (!numbers.length) continue;
+      const label = g.name.trim() || `Grupo #${i + 1}`;
+      if (numbers.some((s) => Number.isNaN(s) || s < 1 || s > 60)) {
+        showAlert("genAlert", `Dezenas inválidas em "${label}": use números entre 1 e 60 separados por vírgula.`);
+        return;
+      }
+      if (new Set(numbers).size !== numbers.length) {
+        showAlert("genAlert", `Há dezenas repetidas em "${label}".`);
+        return;
+      }
+      if (g.mode === "concentrado" && numbers.length > 6) {
+        showAlert("genAlert", `"${label}" em modo concentrado aceita no máximo 6 dezenas (um bilhete).`);
+        return;
+      }
+      singletonGroups.push({
+        name: g.name.trim(),
+        numbers,
+        mode: g.mode,
+      });
     }
 
     showAlert("genAlert", null);
@@ -141,8 +208,7 @@
           seed,
           strategy,
           time_budget_s: 15.0,
-          singletons: singletons.length > 0 ? singletons : null,
-          singletons_mode: singletonsMode,
+          singleton_groups: singletonGroups.length > 0 ? singletonGroups : null,
         }),
       });
       state.tickets = data.tickets;
@@ -193,11 +259,16 @@
     }
 
     const stratLabel = meta?.strategy === "balanced" ? "Grau balanceado" : "Gulosa aleatória";
-    const singletonsInfo = meta?.singletons_placed
-      ? ` · dezenas únicas [${meta.singletons_placed.join(", ")}] em modo <strong>${meta.singletons_mode}</strong>`
-      : "";
+    let groupsInfo = "";
+    if (meta?.singleton_groups_placed?.length) {
+      const totalNums = meta.singletons_placed?.length || 0;
+      const targetDeg = meta.priority_target_degree ? ` (grau alvo ${meta.priority_target_degree})` : "";
+      groupsInfo = ` · <strong>${meta.singleton_groups_placed.length}</strong> grupo(s) de prioridade / ${totalNums} dez.${targetDeg}`;
+    } else if (meta?.singletons_placed) {
+      groupsInfo = ` · dezenas priorizadas [${meta.singletons_placed.join(", ")}]`;
+    }
     $("genMetaInfo").innerHTML = meta
-      ? `<strong>${meta.achieved_n}</strong> bilhetes · ${stratLabel} · semente <span class="mono">${meta.seed}</span> · <span class="mono">${fmtNum(meta.elapsed_ms, 1)} ms</span> · ${meta.restarts} reinício(s) · ${meta.swaps_accepted} troca(s)${singletonsInfo}`
+      ? `<strong>${meta.achieved_n}</strong> bilhetes · ${stratLabel} · semente <span class="mono">${meta.seed}</span> · <span class="mono">${fmtNum(meta.elapsed_ms, 1)} ms</span> · ${meta.restarts} reinício(s) · ${meta.swaps_accepted} troca(s)${groupsInfo}`
       : `${audit.n} bilhetes carregados`;
 
     const kpiStatus = $("kpiPackingStatus");
@@ -774,20 +845,49 @@
       return;
     }
     const singletons = new Set(meta?.singletons_placed || []);
+    const owners = meta?.singleton_owners || {};
+    const concGroups = (meta?.singleton_groups_placed || []).filter((g) => g.mode === "concentrado");
+    const getOwners = (num) => owners[num] || owners[String(num)] || [];
+
     grid.innerHTML = tickets
       .map((t, idx) => {
         const set = new Set(t);
         const ticketSingletons = t.filter((n) => singletons.has(n));
         const hasSingleton = ticketSingletons.length > 0;
+        const anchorNames = concGroups
+          .filter((g) => g.numbers.length > 0 && g.numbers.every((num) => set.has(num)))
+          .map((g) => g.name || "grupo");
+        const isAnchor = anchorNames.length > 0;
+
         const cells = Array.from({ length: 60 }, (_, i) => {
           const num = i + 1;
           const isSingleton = set.has(num) && singletons.has(num);
+          const ownerList = isSingleton ? getOwners(num) : [];
+          const tip = isSingleton
+            ? ownerList.length
+              ? `Prioridade: ${ownerList.join(", ")}`
+              : "Dezena priorizada"
+            : "";
           const cls = isSingleton ? " marked singleton" : set.has(num) ? " marked" : "";
-          return `<span class="slip-cell${cls}" title="${isSingleton ? "Dezena única (singleton)" : ""}">${pad2(num)}</span>`;
+          return `<span class="slip-cell${cls}" title="${escapeHtml(tip)}">${pad2(num)}</span>`;
         }).join("");
-        const badge = hasSingleton
-          ? `<span class="singleton-badge" title="Contém dezena(s) única(s) ${ticketSingletons.map(pad2).join(", ")}">★ singleton ${ticketSingletons.map(pad2).join(",")}</span>`
-          : "";
+
+        let badge = "";
+        if (isAnchor) {
+          badge = `<span class="singleton-badge" title="Bilhete-âncora concentrado de ${escapeHtml(anchorNames.join(", "))}">★ âncora ${escapeHtml(anchorNames.join("+"))}</span>`;
+        } else if (hasSingleton) {
+          const summary = ticketSingletons
+            .map((n) => {
+              const o = getOwners(n);
+              return o.length ? `${pad2(n)}(${o.join("+")})` : pad2(n);
+            })
+            .join(", ");
+          const shortBadge =
+            ticketSingletons.length <= 2
+              ? `★ ${escapeHtml(summary)}`
+              : `★ ${ticketSingletons.length} prior.`;
+          badge = `<span class="singleton-badge" title="${escapeHtml(summary)}">${shortBadge}</span>`;
+        }
         return `
           <div class="slip-card${hasSingleton ? " has-singleton" : ""}">
             <div class="slip-head">

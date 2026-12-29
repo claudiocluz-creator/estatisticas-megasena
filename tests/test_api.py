@@ -99,6 +99,7 @@ def test_generate_with_singletons_distribuido():
     assert payload["meta"]["success"] is True
     assert payload["meta"]["singletons_placed"] == [6, 23, 27]
     assert payload["meta"]["singletons_mode"] == "distribuido"
+    assert payload["meta"]["priority_target_degree"] == 8
     assert payload["audit"]["valid"] is True
 
     counts = {s: 0 for s in (6, 23, 27)}
@@ -106,8 +107,8 @@ def test_generate_with_singletons_distribuido():
         for s in counts:
             if s in t:
                 counts[s] += 1
-    assert all(c == 1 for c in counts.values())
-    assert not any(all(s in t for s in (6, 23, 27)) for t in payload["tickets"])
+        assert sum(1 for s in counts if s in t) <= 1
+    assert all(c == 8 for c in counts.values())
 
 
 def test_generate_with_singletons_concentrado():
@@ -118,6 +119,7 @@ def test_generate_with_singletons_concentrado():
     assert r.status_code == 200
     payload = r.json()
     assert payload["meta"]["singletons_mode"] == "concentrado"
+    assert payload["meta"]["priority_target_degree"] == 8
     assert any(all(s in t for s in (6, 23, 27)) for t in payload["tickets"])
 
 
@@ -129,24 +131,35 @@ def test_generate_rejects_invalid_singleton_number():
 def test_export_includes_singleton_metadata():
     gen = client.post(
         "/api/generate",
-        json={"n": 75, "seed": 42, "singletons": [6, 23, 27], "singletons_mode": "distribuido"},
+        json={
+            "n": 75,
+            "seed": 42,
+            "singleton_groups": [
+                {"name": "Alice", "numbers": [1, 9, 25, 42], "mode": "concentrado"},
+                {"name": "Esau", "numbers": [10, 35, 42], "mode": "distribuido"},
+            ],
+        },
     )
+    assert gen.status_code == 200
     payload = gen.json()
     tickets = payload["tickets"]
     meta = payload["meta"]
+    assert meta["singleton_owners"]["42"] == ["Alice", "Esau"]
+    assert meta["priority_target_degree"] == 8
 
     csv_exp = client.post("/api/export", json={"tickets": tickets, "format": "csv", "meta": meta})
     assert csv_exp.status_code == 200
     assert csv_exp.text.splitlines()[0] == "bilhete,d1,d2,d3,d4,d5,d6,singleton"
+    assert "42 (Alice+Esau)" in csv_exp.text
 
     txt_exp = client.post("/api/export", json={"tickets": tickets, "format": "txt", "meta": meta})
     assert txt_exp.status_code == 200
-    assert "Dezenas únicas" in txt_exp.text
-    assert "singleton 06" in txt_exp.text or "singleton 23" in txt_exp.text
+    assert "Dezenas priorizadas" in txt_exp.text
+    assert "42 (Alice+Esau)" in txt_exp.text
 
     json_exp = client.post("/api/export", json={"tickets": tickets, "format": "json", "meta": meta})
     assert json_exp.status_code == 200
-    assert json_exp.json()["metadata"]["singletons_placed"] == [6, 23, 27]
+    assert json_exp.json()["metadata"]["singleton_owners"]["42"] == ["Alice", "Esau"]
 
 
 def test_simulate_rejects_invalid_tickets():

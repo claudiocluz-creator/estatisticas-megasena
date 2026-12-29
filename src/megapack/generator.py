@@ -117,6 +117,8 @@ class _PackingState:
         max_deg_cap: int | None = None,
         blocked_mask: int = 0,
         forced_vertices: tuple[int, ...] | None = None,
+        priority_mask: int = 0,
+        priority_target: int = 0,
     ) -> tuple[int, ...] | None:
         """Build a single 6-element ticket compatible with all existing tickets.
 
@@ -183,17 +185,22 @@ class _PackingState:
         if len(eligible) < TICKET_SIZE:
             return None
 
+        def _eff_deg(v: int) -> float:
+            if priority_mask and ((priority_mask >> v) & 1) and degrees[v] < priority_target:
+                return degrees[v] - 1.2
+            return float(degrees[v])
+
         if prefer_compat:
             # Bias toward vertices with the largest remaining free neighborhood
-            eligible.sort(key=lambda v: (adj[v].bit_count(), degrees[v], rng.random()))
+            eligible.sort(key=lambda v: (adj[v].bit_count(), _eff_deg(v), rng.random()))
             start_order = eligible[: min(len(eligible), 12)]
             rng.shuffle(start_order)
         elif balanced:
-            min_deg = min(degrees[v] for v in eligible)
-            pool = [v for v in eligible if degrees[v] == min_deg]
+            min_deg = min(_eff_deg(v) for v in eligible)
+            pool = [v for v in eligible if _eff_deg(v) <= min_deg + 0.5]
             if len(pool) < 6:
-                pool = [v for v in eligible if degrees[v] <= min_deg + 1]
-            pool.sort(key=lambda v: (degrees[v], adj[v].bit_count(), rng.random()))
+                pool = [v for v in eligible if _eff_deg(v) <= min_deg + 1.5]
+            pool.sort(key=lambda v: (_eff_deg(v), adj[v].bit_count(), rng.random()))
             start_order = pool[: min(len(pool), 8)]
             rng.shuffle(start_order)
         else:
@@ -220,7 +227,7 @@ class _PackingState:
                 for u in cands:
                     compat = (avail_mask & ~adj[u]).bit_count()
                     if compat >= need - 1:
-                        scored.append((degrees[u] * 4 - compat * 0.25 + rng.random() * 0.6, u))
+                        scored.append((_eff_deg(u) * 4 - compat * 0.25 + rng.random() * 0.6, u))
                 scored.sort()
                 return [u for _, u in scored[:5]]
             rng.shuffle(cands)
@@ -305,18 +312,22 @@ class _PackingState:
         cands = _iter_bits(pool_mask)
         rng.shuffle(cands)
         for f in cands[:24]:
-            conflict_ticket = -1
+            conflict_ticket: int | None = None
             ok = True
             for x in chosen:
                 if (adj[x] >> f) & 1:
                     a, b = (x, f) if x < f else (f, x)
                     t_idx = owner[a * UNIVERSE_SIZE + b]
-                    if conflict_ticket == -1:
+                    if t_idx == -1:
+                        # Pre-seeded forbidden pair (phantom edge, not a real ticket).
+                        ok = False
+                        break
+                    if conflict_ticket is None:
                         conflict_ticket = t_idx
                     elif conflict_ticket != t_idx:
                         ok = False
                         break
-            if ok and conflict_ticket != -1:
+            if ok and conflict_ticket is not None:
                 if blocked_mask and any(
                     (blocked_mask >> v) & 1 for v in self.tickets[conflict_ticket]
                 ):
@@ -334,34 +345,67 @@ class _PackingState:
         max_steps: int = 800,
         blocked_mask: int = 0,
         protected_masks: frozenset[int] = frozenset(),
+        priority_set: frozenset[int] = frozenset(),
     ) -> int:
         """Reduce degree spread using invariant-preserving single-ticket replacements.
 
-        Minimizes sum((deg[v] - mean)^2) without ever violating |A_i ∩ A_j| <= 1.
-        A ticket whose mask is in `protected_masks` (e.g. a concentrado
-        priority anchor) is never chosen as the victim to replace. Returns
-        the number of accepted balancing swaps.
+        Minimizes sum((deg[v] - target[v])^2) without ever violating
+        |A_i ∩ A_j| <= 1, where priority vertices target `ideal_high` and
+        non-priority vertices target `ideal_low` (or all share the same mean
+        when `priority_set` is empty). A ticket whose mask is in
+        `protected_masks` is never chosen as the victim to replace.
         """
         degrees = self.degrees
         accepted = 0
+        has_prio = bool(priority_set)
+
+        def _cost() -> int:
+            if not has_prio:
+                return sum(d * d for d in degrees)
+            total = 0
+            for v, d in enumerate(degrees):
+                if v in priority_set:
+                    diff = d - ideal_high
+                    # Weight under-promoted priority vertices slightly higher.
+                    total += diff * diff * 2 if d < ideal_high else diff * diff * 4
+                else:
+                    if d < ideal_low:
+                        diff = ideal_low - d
+                        total += diff * diff * 4
+                    elif d > ideal_high:
+                        diff = d - ideal_high
+                        total += diff * diff * 4
+                    elif d == ideal_high:
+                        total += 1
+            return total
+
         for _ in range(max_steps):
             cur_min = min(degrees)
             cur_max = max(degrees)
-            if cur_min >= ideal_low and cur_max <= ideal_high:
+            prio_ok = (not has_prio) or all(degrees[v] == ideal_high for v in priority_set)
+            if cur_min >= ideal_low and cur_max <= ideal_high and prio_ok:
                 break
 
-            over_idxs = [
-                i
-                for i, t in enumerate(self.tickets)
-                if any(degrees[v] == cur_max for v in t)
-                and not (blocked_mask and any((blocked_mask >> v) & 1 for v in t))
-                and self.ticket_masks[i] not in protected_masks
-            ]
+            if has_prio and cur_min >= ideal_low and cur_max <= ideal_high:
+                over_idxs = [
+                    i
+                    for i, t in enumerate(self.tickets)
+                    if any(v not in priority_set and degrees[v] == ideal_high for v in t)
+                    and not (blocked_mask and any((blocked_mask >> v) & 1 for v in t))
+                    and self.ticket_masks[i] not in protected_masks
+                ]
+            else:
+                over_idxs = [
+                    i
+                    for i, t in enumerate(self.tickets)
+                    if any(degrees[v] == cur_max for v in t)
+                    and not (blocked_mask and any((blocked_mask >> v) & 1 for v in t))
+                    and self.ticket_masks[i] not in protected_masks
+                ]
             if not over_idxs:
                 break
             victim_idx = rng.choice(over_idxs)
-            # Since total degree sum 6*N is fixed, minimizing sum(d^2) minimizes variance.
-            old_sq = sum(d * d for d in degrees)
+            old_cost = _cost()
             old_block = self.remove_at(victim_idx)
 
             cand = self.try_build_ticket(
@@ -370,12 +414,14 @@ class _PackingState:
                 max_backtracks=60,
                 max_deg_cap=max(ideal_high, cur_max),
                 blocked_mask=blocked_mask,
+                priority_mask=sum(1 << v for v in priority_set) if has_prio else 0,
+                priority_target=ideal_high if has_prio else 0,
             )
             if cand is not None:
                 self.add_ticket(cand)
-                new_sq = sum(d * d for d in degrees)
-                if new_sq <= old_sq:
-                    if new_sq < old_sq:
+                new_cost = _cost()
+                if new_cost <= old_cost:
+                    if new_cost < old_cost:
                         accepted += 1
                     continue
                 self.remove_at(len(self.tickets) - 1)
@@ -389,46 +435,113 @@ def _promote_priority_degrees(
     priority_vertices: list[int],
     ideal_high: int,
     rng: random.Random,
-    max_attempts: int = 6000,
+    max_attempts: int = 400,
+    protected_masks: frozenset[int] = frozenset(),
 ) -> bool:
     """Swap-promote every priority vertex to degree == ideal_high.
 
-    For an under-promoted priority vertex v (degree < ideal_high), find a
-    ticket not containing v that holds a non-priority vertex u currently at
-    the ceiling degree; if v is compatible with the ticket's other five
-    members, replace u with v. u drops from the ceiling to ideal_high - 1
-    (always >= ideal_low, since ideal_high == ideal_low + 1 whenever
-    promotion is meaningful) and v rises by one. |A_i ∩ A_j| <= 1 is
-    preserved throughout: removal is always safe and re-addition
-    re-validates full compatibility via adjacency.
+    Phase A (exact 1-for-1 swaps): for an under-promoted priority vertex v
+    (degree < ideal_high), scan non-protected tickets containing a non-priority
+    vertex u at ideal_high; if v is compatible with the other 5 elements,
+    replace u with v.
+
+    Phase B (single-ticket rebuild): when no direct swap exists for a stuck v,
+    temporarily remove a non-protected ticket holding non-priority vertices at
+    ideal_high and try to rebuild a valid ticket containing v without dropping
+    any priority vertex or exceeding ideal_high.
     """
     priority_set = set(priority_vertices)
     adj = state.adj
     degrees = state.degrees
+
+    # Phase A: deterministic-pass direct swaps (fast & exact)
+    made_progress = True
+    while made_progress:
+        under = [v for v in priority_vertices if degrees[v] < ideal_high]
+        if not under:
+            return True
+        made_progress = False
+        rng.shuffle(under)
+        for v in under:
+            if degrees[v] >= ideal_high:
+                continue
+            ticket_order = [
+                i
+                for i in range(len(state.tickets))
+                if state.ticket_masks[i] not in protected_masks
+            ]
+            rng.shuffle(ticket_order)
+            swapped = False
+            for t_idx in ticket_order:
+                block = state.tickets[t_idx]
+                if v in block:
+                    continue
+                swappable = [u for u in block if u not in priority_set and degrees[u] == ideal_high]
+                if not swappable:
+                    continue
+                rng.shuffle(swappable)
+                for u in swappable:
+                    rest = [x for x in block if x != u]
+                    if any((adj[x] >> v) & 1 for x in rest):
+                        continue
+                    state.remove_at(t_idx)
+                    state.add_ticket(tuple(sorted(rest + [v])))
+                    swapped = True
+                    made_progress = True
+                    break
+                if swapped:
+                    break
+
+    # Phase B: single-ticket rebuilds for any remaining stuck priority vertex
+    # Preserve the strict [ideal_low, ideal_high] balance while raising priority degrees.
+    ideal_low = ideal_high - 1
     for _ in range(max_attempts):
         under = [v for v in priority_vertices if degrees[v] < ideal_high]
         if not under:
             return True
         v = rng.choice(under)
-        ticket_order = list(range(len(state.tickets)))
-        rng.shuffle(ticket_order)
-        for t_idx in ticket_order:
-            block = state.tickets[t_idx]
-            if v in block:
+        candidates = [
+            i
+            for i, block in enumerate(state.tickets)
+            if state.ticket_masks[i] not in protected_masks
+            and v not in block
+            and all(u in priority_set or degrees[u] > ideal_low for u in block)
+            and any(u not in priority_set and degrees[u] == ideal_high for u in block)
+        ]
+        if not candidates:
+            break
+        t_idx = rng.choice(candidates)
+        old_block = state.remove_at(t_idx)
+        old_under_total = sum(
+            max(0, ideal_high - degrees[p]) for p in priority_vertices if p != v
+        )
+        # Try rebuilding a ticket that includes v and keeps all degrees <= ideal_high.
+        blocked_over = 0
+        for w in range(UNIVERSE_SIZE):
+            if degrees[w] >= ideal_high:
+                blocked_over |= 1 << w
+        cand = state.try_build_ticket(
+            rng,
+            balanced=False,
+            max_backtracks=60,
+            blocked_mask=blocked_over,
+            forced_vertices=(v,),
+        )
+        if cand is not None:
+            state.add_ticket(cand)
+            new_under_total = sum(max(0, ideal_high - degrees[p]) for p in priority_vertices)
+            old_total_with_v = old_under_total + max(0, ideal_high - (degrees[v] - 1))
+            if (
+                new_under_total < old_total_with_v
+                and min(degrees) >= ideal_low
+                and max(degrees) <= ideal_high
+            ):
+                if all(degrees[p] >= ideal_high for p in priority_vertices):
+                    return True
                 continue
-            swappable = [u for u in block if u not in priority_set and degrees[u] == ideal_high]
-            rng.shuffle(swappable)
-            moved = False
-            for u in swappable:
-                rest = [x for x in block if x != u]
-                if any((adj[x] >> v) & 1 for x in rest):
-                    continue
-                state.remove_at(t_idx)
-                state.add_ticket(tuple(sorted(rest + [v])))
-                moved = True
-                break
-            if moved:
-                break
+            state.remove_at(len(state.tickets) - 1)
+        state.add_ticket(old_block)
+
     return not any(degrees[v] < ideal_high for v in priority_vertices)
 
 
@@ -630,6 +743,11 @@ def generate_packing(
 
     best_tickets: list[tuple[int, ...]] = []
     best_deg_spread = UNIVERSE_SIZE
+    best_under_count = UNIVERSE_SIZE
+    priority_frozenset = frozenset(all_owned_0based)
+    priority_bitmask = 0
+    for _pv in all_owned_0based:
+        priority_bitmask |= 1 << _pv
     restarts = 0
     swaps_accepted = 0
 
@@ -651,9 +769,22 @@ def generate_packing(
 
         # Phase 1: Constructive greedy fill
         while len(state.tickets) < n:
-            block = state.try_build_ticket(rng, balanced=balanced, max_backtracks=24)
+            block = state.try_build_ticket(
+                rng,
+                balanced=balanced,
+                max_backtracks=24,
+                priority_mask=priority_bitmask if needs_promotion else 0,
+                priority_target=ideal_high,
+            )
             if block is None:
-                block = state.try_build_ticket(rng, balanced=False, max_backtracks=60, prefer_compat=True)
+                block = state.try_build_ticket(
+                    rng,
+                    balanced=False,
+                    max_backtracks=60,
+                    prefer_compat=True,
+                    priority_mask=priority_bitmask if needs_promotion else 0,
+                    priority_target=ideal_high,
+                )
             if block is None:
                 break
             state.add_ticket(block)
@@ -661,22 +792,41 @@ def generate_packing(
         if len(state.tickets) == n:
             if use_strict_balance:
                 swaps_accepted += state.rebalance_degrees(
-                    rng, ideal_low, ideal_high, max_steps=1200, protected_masks=protected_masks
+                    rng,
+                    ideal_low,
+                    ideal_high,
+                    max_steps=1200,
+                    protected_masks=protected_masks,
+                    priority_set=priority_frozenset if needs_promotion else frozenset(),
                 )
-            ok_balance = (not use_strict_balance) or (
-                min(state.degrees) >= ideal_low and max(state.degrees) <= ideal_high
-            )
             ok_promotion = (
-                _promote_priority_degrees(state, all_owned_0based, ideal_high, rng)
+                _promote_priority_degrees(
+                    state, all_owned_0based, ideal_high, rng, protected_masks=protected_masks
+                )
                 if needs_promotion
                 else True
             )
+            ok_balance = (not use_strict_balance) or (
+                min(state.degrees) >= ideal_low and max(state.degrees) <= ideal_high
+            )
             spread = max(state.degrees) - min(state.degrees)
-            if spread < best_deg_spread or len(best_tickets) < n:
+            under_cnt = (
+                sum(1 for v in all_owned_0based if state.degrees[v] < ideal_high)
+                if needs_promotion
+                else 0
+            )
+            if ok_balance and ok_promotion:
                 best_tickets = state.tickets[:]
                 best_deg_spread = spread
-            if ok_balance and ok_promotion:
+                best_under_count = under_cnt
                 break
+            if (
+                len(best_tickets) < n
+                or (under_cnt, spread) < (best_under_count, best_deg_spread)
+            ):
+                best_tickets = state.tickets[:]
+                best_deg_spread = spread
+                best_under_count = under_cnt
             continue
 
         # Phase 2: Stinson 1-conflict hill-climbing (always preserves packing invariant!)
@@ -716,22 +866,41 @@ def generate_packing(
         if len(state.tickets) == n:
             if use_strict_balance:
                 swaps_accepted += state.rebalance_degrees(
-                    rng, ideal_low, ideal_high, max_steps=1200, protected_masks=protected_masks
+                    rng,
+                    ideal_low,
+                    ideal_high,
+                    max_steps=1200,
+                    protected_masks=protected_masks,
+                    priority_set=priority_frozenset if needs_promotion else frozenset(),
                 )
-            ok_balance = (not use_strict_balance) or (
-                min(state.degrees) >= ideal_low and max(state.degrees) <= ideal_high
-            )
             ok_promotion = (
-                _promote_priority_degrees(state, all_owned_0based, ideal_high, rng)
+                _promote_priority_degrees(
+                    state, all_owned_0based, ideal_high, rng, protected_masks=protected_masks
+                )
                 if needs_promotion
                 else True
             )
+            ok_balance = (not use_strict_balance) or (
+                min(state.degrees) >= ideal_low and max(state.degrees) <= ideal_high
+            )
             spread = max(state.degrees) - min(state.degrees)
-            if spread < best_deg_spread:
+            under_cnt = (
+                sum(1 for v in all_owned_0based if state.degrees[v] < ideal_high)
+                if needs_promotion
+                else 0
+            )
+            if ok_balance and ok_promotion:
                 best_tickets = state.tickets[:]
                 best_deg_spread = spread
-            if ok_balance and ok_promotion:
+                best_under_count = under_cnt
                 break
+            if (
+                len(best_tickets) < n
+                or (under_cnt, spread) < (best_under_count, best_deg_spread)
+            ):
+                best_tickets = state.tickets[:]
+                best_deg_spread = spread
+                best_under_count = under_cnt
             continue  # imperfect balance/promotion; retry with a fresh restart
 
     elapsed_ms = (time.perf_counter() - start_time) * 1000.0

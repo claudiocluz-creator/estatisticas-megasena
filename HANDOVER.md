@@ -147,3 +147,49 @@ Hipóteses já **descartadas** (não é aqui o bug): direção dos bits em `_see
 - Nenhum commit de teste novo foi feito ainda; os testes antigos no repo **ainda refletem o modelo velho** e vão quebrar contra o `generator.py` atual — rodar `pytest` vai mostrar isso.
 
 **Para continuar nesta outra máquina:** puxar o repo, rodar `python scripts/debug_priority_groups.py` para reproduzir o bug imediatamente, instrumentar como sugerido acima, corrigir, só então seguir para api.py/export.py/UI/testes conforme a lista "não tocado ainda".
+
+---
+
+## 2026-12-28 (resolução) — Correção do bug de grupos de prioridade + API, export, UI e testes atualizados
+
+**O que foi corrigido e implementado:**
+
+1. **Causa raiz do bug no solver (`src/megapack/generator.py`):**
+   - Em `try_stinson_swap`, o valor-sentinela `-1` era reutilizado tanto para "nenhum conflito ainda" quanto para "aresta pré-semeada fantasma (par proibido de `distribuido`, sem bilhete dono)". Se o primeiro conflito de `f` fosse um par proibido e o segundo fosse um bilhete real, `conflict_ticket == -1` continuava verdadeiro e a aresta fantasma era silenciosamente ignorada — gerando violações como `42` junto com `35`/`10` (Esaú). Corrigido usando `conflict_ticket: int | None = None` e abortando imediatamente (`ok = False; break`) quando `t_idx == -1`.
+   - `_promote_priority_degrees` não respeitava `protected_masks` (podia remover um bilhete-âncora concentrado). Corrigido e reestruturado em duas fases (trocas diretas 1-para-1 determinísticas + reconstrução pontual de bilhete mantendo `[ideal_low, ideal_high]`).
+   - `rebalance_degrees` passou a otimizar um custo alvo ponderado para `priority_set` (`ideal_high` para dezenas priorizadas, `[ideal_low, ideal_high]` para as demais) e a repassar `priority_mask`/`priority_target` para `try_build_ticket` (também na Fase 1).
+   - `generate_packing` agora prioriza `(under_cnt, spread)` ao guardar `best_tickets` e recalcula `ok_balance` após a promoção.
+   - Resultado no dataset real (`Alice/Soso/Isabelle/Esaú`, `N=75`, `seed=42`): caiu de **~21,5 s com violações** para **~386 ms / 2 reinícios**, `18/18` dezenas priorizadas em grau `8`, demais em `[7, 8]`, `0` violações de interseção, `0` violações de `distribuido`, ambos os bilhetes-âncora concentrado preservados.
+
+2. **Export (`src/megapack/export.py`):**
+   - `tickets_to_csv` e `tickets_to_txt` ganharam suporte a `owners` (normalizando chaves `str`/`int` após round-trip JSON). Quando `owners` está presente, anota cada dezena com os nomes dos donos (ex: `42 (Alice+Esau)`). Sem `owners`, mantém o formato legado idêntico.
+
+3. **API (`src/megapack/api.py`):**
+   - Adicionado `SingletonGroupRequest` e campo `singleton_groups` em `GenerateRequest` (mantendo `singletons`/`singletons_mode` legados).
+   - `/api/generate` repassa `singleton_groups` e expõe `singleton_groups_placed`, `priority_target_degree` e `singleton_owners` em `meta`.
+   - `/api/export` extrai `singleton_owners` de `meta` e repassa para os exportadores CSV/TXT.
+
+4. **UI (`src/megapack/static/{index.html,app.js,styles.css}`):**
+   - Aba Gerador: substituído o campo único legado pela seção dinâmica **Grupos de prioridade (bolão)** (`+ Adicionar pessoa`, nome, dezenas, modo `Distribuído`/`Concentrado`, remover).
+   - Resumo de geração mostra quantidade de grupos/dezenas e grau alvo.
+   - Aba Volantes 6×10: badges e tooltips exibem nomes dos donos e destacam bilhetes-âncora concentrado (`★ âncora Alice`).
+
+5. **Testes (`tests/test_generator.py`, `tests/test_export.py`, `tests/test_api.py`):**
+   - Atualizados para a semântica nova (grau `ideal_high` = 8 em `N=75`).
+   - Adicionados testes para o dataset multi-pessoa com compartilhamento cruzado (`21` e `42`), limite de vagas de grau alto (>30 em `N=75`), export com `owners` (incluindo chaves string) e integração `/api/generate` → `/api/export`.
+
+**Verificações executadas neste ambiente:**
+- `py_compile` nos 6 arquivos Python alterados: OK.
+- `node --check src/megapack/static/app.js`: OK.
+- Script inline de verificação (legado distribuído/concentrado, multi-pessoa `seed=42`, export com `owners`): OK.
+- **Não executados aqui (dependências ausentes):** `pytest` não está instalado no Python global desta máquina e não há `.venv` no workspace; verificação visual no navegador real depende de abrir `http://127.0.0.1:8000` (ou conectar o plugin Chrome DevTools).
+
+**Atualização (`.venv`, `pytest` e verificação visual no Chrome):**
+- Criado `.venv` local e instalado `requirements.txt`.
+- **`pytest -v`: 60/60 passaram** em `2,74 s` (1 warning de deprecação do `starlette.testclient` com `httpx`).
+- **Inspeção visual real no Chrome (`http://127.0.0.1:8000`):**
+  - Carga inicial (`75` bilhetes, KPIs corretos, sem erros JS).
+  - Adicionados grupos dinâmicos (`Alice`: `01, 09, 25, 42` concentrado; `Esau`: `37, 21, 54, 42, 35, 10` distribuído), `seed=42`: `77,9 ms`, `1` restart, `53` trocas, `2 grupo(s) de prioridade / 9 dez. (grau alvo 8)`.
+  - Aba **Volantes 6×10**: âncora da Alice (`★ âncora Alice`) e dezena compartilhada (`★ 42(Alice+Esau)`) com borda e células âmbar corretas sem quebrar layout.
+  - Demais abas (`Auditoria Formal`, `Laboratório Monte Carlo`, `Backtest Histórico`, `Base Matemática`) e alternância tema Claro/Escuro validadas visualmente.
+  - Ajustes finos aplicados após a inspeção: adicionado favicon SVG inline (elimina 404 de `/favicon.ico`), espaçamento superior/divisor em `#simMetaInfo` na aba Monte Carlo, e `id`/`name`/`aria-label` nos campos dinâmicos dos grupos de prioridade.

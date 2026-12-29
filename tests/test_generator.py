@@ -6,7 +6,7 @@ import pytest
 
 from megapack.auditor import audit_packing
 from megapack.constants import DEFAULT_N, JOHNSON_BOUND, MAX_ELEMENT_DEGREE, TICKET_SIZE, UNIVERSE_SIZE
-from megapack.generator import generate_packing, generate_random_portfolio
+from megapack.generator import SingletonGroup, generate_packing, generate_random_portfolio
 
 
 def _assert_valid_packing(tickets: list[list[int]], expected_n: int) -> None:
@@ -111,12 +111,13 @@ def test_singletons_distribuido(seed: int):
     assert res.success is True
     assert res.singletons_placed == sorted(singletons)
     assert res.singletons_mode == "distribuido"
+    assert res.priority_target_degree == 8
     _assert_valid_packing(res.tickets, 75)
 
     counts = _singleton_counts(res.tickets, singletons)
-    assert all(c == 1 for c in counts.values())
+    assert all(c == 8 for c in counts.values())
 
-    # Distributed: no two singletons may ever share the same ticket.
+    # Distributed: no two priority numbers from the same group may share a ticket.
     for t in res.tickets:
         assert sum(1 for s in singletons if s in t) <= 1
 
@@ -128,25 +129,27 @@ def test_singletons_concentrado(seed: int):
     assert res.success is True
     assert res.singletons_placed == sorted(singletons)
     assert res.singletons_mode == "concentrado"
+    assert res.priority_target_degree == 8
     _assert_valid_packing(res.tickets, 75)
 
     counts = _singleton_counts(res.tickets, singletons)
-    assert all(c == 1 for c in counts.values())
+    assert all(c == 8 for c in counts.values())
 
-    # Concentrado: all singletons must land on the exact same ticket.
+    # Concentrado: all numbers of the group must share an anchor ticket.
     assert any(all(s in t for s in singletons) for t in res.tickets)
 
 
 def test_singletons_single_number():
     res = generate_packing(n=75, seed=42, singletons=[1], singletons_mode="distribuido")
     assert res.success is True
+    assert res.priority_target_degree == 8
     _assert_valid_packing(res.tickets, 75)
-    assert _singleton_counts(res.tickets, [1])[1] == 1
+    assert _singleton_counts(res.tickets, [1])[1] == 8
 
 
 def test_singletons_preserve_degree_balance_for_other_numbers():
-    # Singletons themselves have degree 1 by definition; every OTHER number
-    # must still keep the strict [7, 8] balance expected for N=75.
+    # Priority numbers receive degree 8 (ideal_high); every other number stays
+    # within the strict [7, 8] balance expected for N=75.
     singletons = [6, 23, 27]
     res = generate_packing(n=75, seed=42, singletons=singletons, singletons_mode="distribuido")
     degrees = [0] * UNIVERSE_SIZE
@@ -154,10 +157,43 @@ def test_singletons_preserve_degree_balance_for_other_numbers():
         for v in t:
             degrees[v - 1] += 1
     for s in singletons:
-        assert degrees[s - 1] == 1
+        assert degrees[s - 1] == 8
     other_degrees = [d for i, d in enumerate(degrees, start=1) if i not in singletons]
     assert min(other_degrees) >= 7
     assert max(other_degrees) <= 8
+
+
+def test_priority_groups_multi_person_shared_cross_mode():
+    groups = [
+        SingletonGroup(name="Alice", numbers=[1, 9, 25, 42], mode="concentrado"),
+        SingletonGroup(name="Soso", numbers=[4, 8, 21, 23, 49, 53], mode="distribuido"),
+        SingletonGroup(name="Isabelle", numbers=[6, 19, 27, 56], mode="concentrado"),
+        SingletonGroup(name="Esau", numbers=[37, 21, 54, 42, 35, 10], mode="distribuido"),
+    ]
+    res = generate_packing(n=75, seed=42, singleton_groups=groups, time_budget_s=20.0)
+    assert res.success is True
+    _assert_valid_packing(res.tickets, 75)
+
+    assert res.singleton_owners is not None
+    assert res.singleton_owners[21] == ["Soso", "Esau"]
+    assert res.singleton_owners[42] == ["Alice", "Esau"]
+
+    # Concentrado anchor tickets must exist.
+    for g in groups:
+        if g.mode == "concentrado":
+            assert any(all(num in t for num in g.numbers) for t in res.tickets)
+
+    # Distribuido same-group numbers must never co-occur (including cross-mode shared 42!).
+    for g in groups:
+        if g.mode == "distribuido":
+            for t in res.tickets:
+                assert sum(1 for num in g.numbers if num in t) <= 1
+
+
+def test_singletons_too_many_priority_numbers():
+    # For N=75, only 30 numbers can hold degree 8 simultaneously.
+    with pytest.raises(ValueError):
+        generate_packing(n=75, seed=1, singletons=list(range(1, 32)), singletons_mode="distribuido")
 
 
 def test_singletons_invalid_number():
@@ -175,8 +211,14 @@ def test_singletons_too_many_for_concentrado():
 
 
 def test_singletons_more_than_n():
+    # 3 concentrado groups need at least 3 anchor tickets.
+    groups = [
+        SingletonGroup(name="A", numbers=[1], mode="concentrado"),
+        SingletonGroup(name="B", numbers=[2], mode="concentrado"),
+        SingletonGroup(name="C", numbers=[3], mode="concentrado"),
+    ]
     with pytest.raises(ValueError):
-        generate_packing(n=2, seed=1, singletons=[1, 2, 3], singletons_mode="distribuido")
+        generate_packing(n=2, seed=1, singleton_groups=groups)
 
 
 def test_singletons_invalid_mode():
@@ -188,3 +230,6 @@ def test_no_singletons_is_backward_compatible():
     res = generate_packing(n=75, seed=42)
     assert res.singletons_placed is None
     assert res.singletons_mode is None
+    assert res.singleton_groups_placed is None
+    assert res.priority_target_degree is None
+    assert res.singleton_owners is None

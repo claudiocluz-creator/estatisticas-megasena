@@ -14,7 +14,7 @@ from .auditor import audit_packing
 from .backtest import parse_historical_draws, run_historical_backtest
 from .constants import DEFAULT_N, JOHNSON_BOUND
 from .export import build_json_export, tickets_to_csv, tickets_to_txt
-from .generator import generate_packing, generate_random_portfolio
+from .generator import SingletonGroup, generate_packing, generate_random_portfolio
 from .math_core import compute_theoretical_metrics
 from .simulator import run_monte_carlo_comparison
 
@@ -30,6 +30,18 @@ app = FastAPI(
 )
 
 
+class SingletonGroupRequest(BaseModel):
+    name: str = Field(default="", max_length=60, description="Nome da pessoa/grupo do bolão.")
+    numbers: list[int] = Field(..., min_length=1, description="Dezenas (1-60) sugeridas por esta pessoa.")
+    mode: Literal["concentrado", "distribuido"] = Field(
+        default="distribuido",
+        description=(
+            "concentrado: todas as dezenas da pessoa compartilham um bilhete-âncora. "
+            "distribuido: dezenas da mesma pessoa nunca dividem o mesmo bilhete."
+        ),
+    )
+
+
 class GenerateRequest(BaseModel):
     n: int = Field(default=DEFAULT_N, ge=1, le=JOHNSON_BOUND, description="Número de apostas.")
     seed: int | None = Field(default=None, ge=0, le=2**31 - 1, description="Semente opcional.")
@@ -40,14 +52,18 @@ class GenerateRequest(BaseModel):
     time_budget_s: float = Field(default=12.0, ge=0.5, le=30.0)
     singletons: list[int] | None = Field(
         default=None,
-        description="Dezenas (1-60) que devem aparecer exatamente uma vez em toda a carteira.",
+        description="Formato legado: dezenas (1-60) priorizadas no grau máximo.",
     )
     singletons_mode: Literal["concentrado", "distribuido"] = Field(
         default="distribuido",
         description=(
-            "concentrado: todas as dezenas singleton compartilham um único bilhete. "
-            "distribuido: cada dezena singleton recebe um bilhete próprio."
+            "concentrado: todas as dezenas compartilham um único bilhete-âncora. "
+            "distribuido: as dezenas nunca dividem o mesmo bilhete entre si."
         ),
+    )
+    singleton_groups: list[SingletonGroupRequest] | None = Field(
+        default=None,
+        description="Lista de grupos de prioridade (um por pessoa do bolão).",
     )
 
 
@@ -86,6 +102,11 @@ def get_theory(n: int = DEFAULT_N) -> dict[str, Any]:
 
 @app.post("/api/generate")
 def api_generate(req: GenerateRequest) -> dict[str, Any]:
+    groups = (
+        [SingletonGroup(name=g.name.strip(), numbers=g.numbers, mode=g.mode) for g in req.singleton_groups]
+        if req.singleton_groups
+        else None
+    )
     try:
         result = generate_packing(
             n=req.n,
@@ -94,6 +115,7 @@ def api_generate(req: GenerateRequest) -> dict[str, Any]:
             time_budget_s=req.time_budget_s,
             singletons=req.singletons,
             singletons_mode=req.singletons_mode,
+            singleton_groups=groups,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -112,6 +134,9 @@ def api_generate(req: GenerateRequest) -> dict[str, Any]:
             "success": result.success,
             "singletons_placed": result.singletons_placed,
             "singletons_mode": result.singletons_mode,
+            "singleton_groups_placed": result.singleton_groups_placed,
+            "priority_target_degree": result.priority_target_degree,
+            "singleton_owners": result.singleton_owners,
         },
         "audit": audit,
     }
@@ -183,16 +208,22 @@ def api_export(req: ExportRequest):
     meta = req.meta or {}
     singletons = meta.get("singletons_placed")
     singletons_mode = meta.get("singletons_mode")
+    owners = meta.get("singleton_owners")
 
     if req.format == "csv":
-        content = tickets_to_csv(req.tickets, singletons=singletons)
+        content = tickets_to_csv(req.tickets, singletons=singletons, owners=owners)
         return PlainTextResponse(
             content=content,
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": 'attachment; filename="megapack60_apostas.csv"'},
         )
     if req.format == "txt":
-        content = tickets_to_txt(req.tickets, singletons=singletons, singletons_mode=singletons_mode)
+        content = tickets_to_txt(
+            req.tickets,
+            singletons=singletons,
+            singletons_mode=singletons_mode,
+            owners=owners,
+        )
         return PlainTextResponse(
             content=content,
             media_type="text/plain; charset=utf-8",

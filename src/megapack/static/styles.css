@@ -380,6 +380,76 @@ input:focus, select:focus, textarea:focus {
   color: var(--text-soft);
 }
 
+/* Priority groups (multi-person bolão) */
+.priority-groups-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.priority-groups-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.priority-groups-header > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 240px;
+}
+
+.priority-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.priority-groups-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.priority-groups-empty {
+  font-size: 12px;
+  color: var(--text-soft);
+  padding: 6px 2px;
+}
+
+.priority-group-row {
+  display: grid;
+  grid-template-columns: 160px 1fr 150px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.priority-group-row .btn-remove-group {
+  padding: 7px 10px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--err);
+  border-color: var(--border);
+}
+
+.priority-group-row .btn-remove-group:hover {
+  border-color: var(--err);
+  background: var(--err-bg);
+}
+
+@media (max-width: 760px) {
+  .priority-group-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;
