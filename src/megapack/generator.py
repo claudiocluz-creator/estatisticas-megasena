@@ -42,6 +42,7 @@ class PackingResult:
     singleton_groups_placed: list[dict] | None = None
     priority_target_degree: int | None = None
     singleton_owners: dict[int, list[str]] | None = None
+    priority_demoted: list[int] | None = None
 
 
 def _iter_bits(mask: int) -> list[int]:
@@ -574,6 +575,82 @@ class SingletonGroup:
     mode: SingletonMode = "distribuido"
 
 
+def _select_soft_priority_numbers(
+    groups: list[SingletonGroup],
+    owner_names: dict[int, list[str]],
+    all_owned_numbers: set[int],
+    high_slots: int,
+    rng: random.Random,
+) -> tuple[list[int], list[int]]:
+    """Select `high_slots` numbers for degree `ideal_high` when total owned
+    numbers exceed `high_slots`.
+
+    Numbers are grouped by vote count (distinct owners, descending). Any tier
+    that fits completely is promoted wholesale. On the boundary tier, remaining
+    slots are filled fairly by round-robin across participants (with each
+    participant's pool deterministically shuffled via `rng`).
+
+    Returns `(promoted_1based_sorted, demoted_1based_sorted)`.
+    """
+    tiers: dict[int, list[int]] = {}
+    for num in sorted(all_owned_numbers):
+        votes = len(set(owner_names.get(num, ())))
+        tiers.setdefault(votes, []).append(num)
+
+    promoted: set[int] = set()
+    remaining = high_slots
+    for votes in sorted(tiers.keys(), reverse=True):
+        if remaining <= 0:
+            break
+        tier_nums = tiers[votes]
+        if len(tier_nums) <= remaining:
+            promoted.update(tier_nums)
+            remaining -= len(tier_nums)
+            continue
+
+        # Boundary tier: fair round-robin across participants.
+        tier_set = set(tier_nums)
+        by_owner: dict[str, list[int]] = {}
+        owner_order: list[str] = []
+        for g in groups:
+            key = g.name or "(sem nome)"
+            if key not in by_owner:
+                by_owner[key] = []
+                owner_order.append(key)
+            for num in g.numbers:
+                if num in tier_set and num not in by_owner[key]:
+                    by_owner[key].append(num)
+
+        for key in owner_order:
+            rng.shuffle(by_owner[key])
+
+        while remaining > 0:
+            picked_any = False
+            for key in owner_order:
+                if remaining <= 0:
+                    break
+                pool = by_owner[key]
+                while pool and pool[-1] in promoted:
+                    pool.pop()
+                if pool:
+                    promoted.add(pool.pop())
+                    remaining -= 1
+                    picked_any = True
+            if not picked_any:
+                break
+
+        # Safety fallback in case any number was somehow unassigned.
+        if remaining > 0:
+            leftover = [x for x in tier_nums if x not in promoted]
+            rng.shuffle(leftover)
+            for x in leftover[:remaining]:
+                promoted.add(x)
+                remaining -= 1
+
+    demoted = sorted(all_owned_numbers - promoted)
+    return sorted(promoted), demoted
+
+
 def generate_packing(
     n: int = DEFAULT_N,
     seed: int | None = None,
@@ -582,6 +659,7 @@ def generate_packing(
     singletons: list[int] | None = None,
     singletons_mode: SingletonMode = "distribuido",
     singleton_groups: list[SingletonGroup] | None = None,
+    soft_priority: bool = False,
 ) -> PackingResult:
     """Generate N Mega-Sena tickets satisfying the packing invariant P(60, 6, 2).
 
@@ -642,8 +720,10 @@ def generate_packing(
         for num in groups[i].numbers:
             conc_owners.setdefault(num, []).append(i)
 
-    # Union-Find merge of concentrado groups sharing a number (they must land
-    # on the same physical ticket).
+    # Union-Find merge of concentrado groups that share >= 2 numbers (by
+    # P(60,6,2), two distinct tickets may share at most 1 number, so sharing
+    # >= 2 forces them onto the same physical anchor ticket). Two concentrado
+    # groups that share only 1 number stay as separate anchor tickets.
     parent = list(range(len(groups)))
 
     def _find(x: int) -> int:
@@ -657,9 +737,12 @@ def generate_packing(
         if ra != rb:
             parent[ra] = rb
 
-    for idxs in conc_owners.values():
-        for a, b in zip(idxs, idxs[1:]):
-            _union(a, b)
+    for pos, i in enumerate(concentrado_idxs):
+        set_i = set(groups[i].numbers)
+        for j in concentrado_idxs[pos + 1 :]:
+            shared = set_i & set(groups[j].numbers)
+            if len(shared) >= 2:
+                _union(i, j)
 
     merged_concentrado: dict[int, dict] = {}
     for i in concentrado_idxs:
@@ -672,13 +755,24 @@ def generate_packing(
     for entry in concentrado_merged_list:
         if len(entry["numbers"]) > TICKET_SIZE:
             raise ValueError(
-                f"Grupos concentrados {entry['names']} compartilham dezenas e juntos somam "
+                f"Grupos concentrados {entry['names']} compartilham 2 ou mais dezenas e juntos somam "
                 f"{len(entry['numbers'])} dezenas distintas, mais que {TICKET_SIZE} (um bilhete)."
             )
     if len(concentrado_merged_list) > n:
         raise ValueError(
             "N é menor que o número de bilhetes concentrados necessários para os grupos de prioridade."
         )
+
+    # Pairs already belonging to a concentrado anchor ticket are exempt from
+    # pre-seeding as phantom forbidden edges: the anchor ticket itself gets
+    # built intact, and once placed, P(60,6,2) automatically forbids those
+    # pairs from ever co-occurring in any of the other N-1 tickets.
+    conc_anchor_pairs: set[tuple[int, int]] = set()
+    for entry in concentrado_merged_list:
+        nums_sorted = sorted(entry["numbers"])
+        for a_idx in range(len(nums_sorted)):
+            for b_idx in range(a_idx + 1, len(nums_sorted)):
+                conc_anchor_pairs.add((nums_sorted[a_idx], nums_sorted[b_idx]))
 
     # For distribuido numbers: map each number -> OTHER numbers sharing any of
     # its original groups (these can never land on the same ticket as it).
@@ -710,21 +804,37 @@ def generate_packing(
     use_strict_balance = balanced and (n <= 85)
     needs_promotion = bool(all_owned_0based) and high_slots > 0
 
+    priority_demoted: list[int] | None = None
+    promoted_0based = all_owned_0based
+
     if needs_promotion and len(all_owned_0based) > high_slots:
-        raise ValueError(
-            f"Combinação inviável: {len(all_owned_0based)} dezenas priorizadas para N={n} apostas, "
-            f"mas apenas {high_slots} dezenas podem ter o grau máximo ({ideal_high}) simultaneamente "
-            f"(as outras {UNIVERSE_SIZE - high_slots} ficam em grau {ideal_low}). "
-            f"Reduza para no máximo {high_slots} dezenas priorizadas, ou aumente N."
+        if not soft_priority:
+            raise ValueError(
+                f"Combinação inviável: {len(all_owned_0based)} dezenas priorizadas para N={n} apostas, "
+                f"mas apenas {high_slots} dezenas podem ter o grau máximo ({ideal_high}) simultaneamente "
+                f"(as outras {UNIVERSE_SIZE - high_slots} ficam em grau {ideal_low}). "
+                f"Reduza para no máximo {high_slots} dezenas priorizadas, aumente N ou ative o modo flexível (soft)."
+            )
+        promoted_1based, demoted_1based = _select_soft_priority_numbers(
+            groups, owner_names, all_owned_numbers, high_slots, rng
         )
+        promoted_0based = [v - 1 for v in promoted_1based]
+        priority_demoted = demoted_1based
 
     def _seed_forbidden_pairs(state: _PackingState) -> None:
         """Pre-populate adjacency with same-group ("distribuido") forbidden
         pairs before any ticket is built, so they can never co-occur —
-        without creating a ticket or incrementing any degree."""
+        without creating a ticket or incrementing any degree.
+
+        Pairs that already belong to a concentrado anchor ticket are skipped
+        here (Solution 1): the anchor keeps them together once, and P(60,6,2)
+        forbids them from ever co-occurring again in any other ticket."""
         for num, peers in dist_peers.items():
             v = num - 1
             for p in peers:
+                pair = (num, p) if num < p else (p, num)
+                if pair in conc_anchor_pairs:
+                    continue
                 w = p - 1
                 state.adj[v] |= 1 << w
                 state.adj[w] |= 1 << v
@@ -744,9 +854,9 @@ def generate_packing(
     best_tickets: list[tuple[int, ...]] = []
     best_deg_spread = UNIVERSE_SIZE
     best_under_count = UNIVERSE_SIZE
-    priority_frozenset = frozenset(all_owned_0based)
+    priority_frozenset = frozenset(promoted_0based)
     priority_bitmask = 0
-    for _pv in all_owned_0based:
+    for _pv in promoted_0based:
         priority_bitmask |= 1 << _pv
     restarts = 0
     swaps_accepted = 0
@@ -801,7 +911,7 @@ def generate_packing(
                 )
             ok_promotion = (
                 _promote_priority_degrees(
-                    state, all_owned_0based, ideal_high, rng, protected_masks=protected_masks
+                    state, promoted_0based, ideal_high, rng, protected_masks=protected_masks
                 )
                 if needs_promotion
                 else True
@@ -811,7 +921,7 @@ def generate_packing(
             )
             spread = max(state.degrees) - min(state.degrees)
             under_cnt = (
-                sum(1 for v in all_owned_0based if state.degrees[v] < ideal_high)
+                sum(1 for v in promoted_0based if state.degrees[v] < ideal_high)
                 if needs_promotion
                 else 0
             )
@@ -875,7 +985,7 @@ def generate_packing(
                 )
             ok_promotion = (
                 _promote_priority_degrees(
-                    state, all_owned_0based, ideal_high, rng, protected_masks=protected_masks
+                    state, promoted_0based, ideal_high, rng, protected_masks=protected_masks
                 )
                 if needs_promotion
                 else True
@@ -885,7 +995,7 @@ def generate_packing(
             )
             spread = max(state.degrees) - min(state.degrees)
             under_cnt = (
-                sum(1 for v in all_owned_0based if state.degrees[v] < ideal_high)
+                sum(1 for v in promoted_0based if state.degrees[v] < ideal_high)
                 if needs_promotion
                 else 0
             )
@@ -931,6 +1041,7 @@ def generate_packing(
         singleton_groups_placed=groups_placed,
         priority_target_degree=ideal_high if groups else None,
         singleton_owners=owner_names if groups else None,
+        priority_demoted=priority_demoted,
         success=(len(formatted) == n),
     )
 

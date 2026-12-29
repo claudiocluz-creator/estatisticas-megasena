@@ -65,6 +65,13 @@ class GenerateRequest(BaseModel):
         default=None,
         description="Lista de grupos de prioridade (um por pessoa do bolão).",
     )
+    soft_priority: bool = Field(
+        default=False,
+        description=(
+            "Modo flexível (soft): quando há mais dezenas sugeridas do que vagas de grau máximo, "
+            "mantém todos os jogos concentrados intactos e prioriza as mais votadas em rodízio."
+        ),
+    )
 
 
 class AuditRequest(BaseModel):
@@ -116,6 +123,7 @@ def api_generate(req: GenerateRequest) -> dict[str, Any]:
             singletons=req.singletons,
             singletons_mode=req.singletons_mode,
             singleton_groups=groups,
+            soft_priority=req.soft_priority,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -137,6 +145,7 @@ def api_generate(req: GenerateRequest) -> dict[str, Any]:
             "singleton_groups_placed": result.singleton_groups_placed,
             "priority_target_degree": result.priority_target_degree,
             "singleton_owners": result.singleton_owners,
+            "priority_demoted": result.priority_demoted,
         },
         "audit": audit,
     }

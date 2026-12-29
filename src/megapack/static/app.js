@@ -201,6 +201,7 @@
     btn.textContent = "Gerando…";
 
     try {
+      const softPriority = $("chkSoftPriority") ? $("chkSoftPriority").checked : false;
       const data = await apiJson("/api/generate", {
         method: "POST",
         body: JSON.stringify({
@@ -209,6 +210,7 @@
           strategy,
           time_budget_s: 15.0,
           singleton_groups: singletonGroups.length > 0 ? singletonGroups : null,
+          soft_priority: softPriority,
         }),
       });
       state.tickets = data.tickets;
@@ -263,7 +265,10 @@
     if (meta?.singleton_groups_placed?.length) {
       const totalNums = meta.singletons_placed?.length || 0;
       const targetDeg = meta.priority_target_degree ? ` (grau alvo ${meta.priority_target_degree})` : "";
-      groupsInfo = ` · <strong>${meta.singleton_groups_placed.length}</strong> grupo(s) de prioridade / ${totalNums} dez.${targetDeg}`;
+      const demotedInfo = meta.priority_demoted?.length
+        ? ` · soft: ${meta.priority_demoted.length} em grau ${meta.priority_target_degree - 1} [${meta.priority_demoted.map(pad2).join(", ")}]`
+        : "";
+      groupsInfo = ` · <strong>${meta.singleton_groups_placed.length}</strong> grupo(s) de prioridade / ${totalNums} dez.${targetDeg}${demotedInfo}`;
     } else if (meta?.singletons_placed) {
       groupsInfo = ` · dezenas priorizadas [${meta.singletons_placed.join(", ")}]`;
     }
