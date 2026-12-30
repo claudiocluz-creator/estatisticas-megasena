@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "DiaPack / MegaPack — Preenchedor Assistido Caixa",
+  "version": "1.0.0",
+  "description": "Preenche apostas de Dia de Sorte (e Mega-Sena) a partir de CSV/TXT na sua sessão autenticada das Loterias Online da Caixa, com pausa, retomada e revisão manual antes do pagamento.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://loteriasonline.caixa.gov.br/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://loteriasonline.caixa.gov.br/*"],
+      "css": ["panel.css"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
