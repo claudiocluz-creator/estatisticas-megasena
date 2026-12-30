@@ -220,3 +220,37 @@ Hipóteses já **descartadas** (não é aqui o bug): direção dos bits em `_see
 **Verificação:**
 - **`pytest`:** **68/68 passaram** em `17,19 s` (1 warning de deprecação do `starlette.testclient`).
 - Smoke test `uvicorn`: `ds_exact_max=9`, `tab_present=True`.
+
+---
+
+## 2026-12-30 — Resumo do dia: Dia de Sorte (conc. 1384), Extensão Chrome, LotoPack 25 e comparativo Lotofácil vs Lotomania
+
+**Commits já enviados antes desta entrada:**
+- `7b8fa2d` — Extensão Chrome Manifest V3 (`chrome_extension/`), histórico oficial da Lotofácil (`data/lotofacil_historico.csv`, `1..3866`), `jogos_gerados/2026-12-30_lotofacil_100_dispersos.{csv,txt}` e atualização de `data/diadesorte_historico.csv` com o concurso `1384`.
+- `042a27d` — Módulo permanente `src/megapack/lotofacil.py` e `tests/test_lotofacil.py` (`77/77` testes passando).
+
+**Decisões e achados importantes (base oficial Caixa em 30/12/2026):**
+
+1. **Dia de Sorte pausado:**
+   - O concurso `1384` (`29/12/2026`: `08 - 09 - 11 - 25 - 27 - 29 - 30`, Mês: `Agosto`) **não acumulou** (`1` ganhador levou `R$ 2.807.926,57`).
+   - Próximo concurso (`1385`, `30/12/2026`): estimativa caiu para **`R$ 100.000,00`** (`EV` principal `R$ 0,015/R$ 1`). Recomenda-se pausar até voltar a acumular (`R$ 1,5–2,5 mi+`).
+   - Conferência do `enfase30` (`cb1bf0f`): usou `{06, 08, 11, 20, 24, 27, 29}` (posições `4º–10º` do ranking geral `1..1383`), pulando o top 3 real `{10(345), 07(339), 04(335)}`.
+
+2. **Lotofácil — `100` jogos dispersos prontos (`R$ 350,00`):**
+   - Arquivo `jogos_gerados/2026-12-30_lotofacil_100_dispersos.{csv,txt}` tem **grau exato `60/60`** em todas as 25 dezenas e `max_overlap = 11` (apenas `173` pares em `11`; mais apertado que a saída padrão de `lotofacil.py` com `seed=42`, que ficou em grau `53–67` e `495` pares em `11`).
+   - Ambos os algoritmos convergiram independentemente para `max_overlap = 11`.
+
+3. **Comparativo pendente de decisão (próxima máquina): Lotofácil `R$ 300` vs Lotomania `R$ 350`:**
+   - **Lotofácil (`3867`, `R$ 2,0 mi` est., média real `2,8` ganhadores / `R$ 1.086.020`):** `85` jogos = `R$ 297,50`.
+     - `P(algum prêmio)` ≈ **`99,99%`** | Retorno médio `11..13` fixos: `R$ 76,36` (`25,7%`) | `14` (`~R$ 1.802`): `1 em 255` | `15`: `1 em 38.456`.
+     - EV total: **`45,5%`** (bruto s/ rateio no 15), **`37,5%`** (média real paga), **`34,3%`** (se `R$ 2M / 2,8`).
+   - **Lotomania (`3017`, acumulada **`R$ 9,2 mi`**, em geral `1` ganhador):** `116` jogos = `R$ 348,00`.
+     - `P(algum prêmio)` ≈ `73,61%` (`0` acertos adiciona só `+0,000009 p.p.`) | `15..18`: `R$ 45,16` (`13,0%`) | `18` (`~R$ 2.481`): `1 em 196` | `19` (`~R$ 95.828`): `1 em 3.039` | `0` (`~R$ 131.460`): `1 em 98.040` | `20`: `1 em 98.040`.
+     - EV total (bruto s/ rateio no 20): **`49,4%`** (`R$ 171,87`). Break-even `EV=100%` exigiria prêmio de `~R$ 26,5 mi` sozinho.
+     - Estratégia opcional caso escolha Lotomania: **`58` jogos + `58` espelhos exatos = `116` jogos** (garante que `20` e `0` andam sempre juntos).
+   - **Mega da Virada (`3100`, `01/01/2027`, `R$ 1 bi`):** com `1` ganhador EV principal = `333%`; com `5` = `67%`; com `10` = `33%` (ainda a melhor aposta da semana quando não acumula).
+
+**Próximos passos possíveis na outra máquina:**
+- Decidir entre **Lotofácil** (já pronta com CSV + extensão Chrome) ou **Lotomania** (se escolher Lotomania: baixar histórico completo, criar `lotomania.py` com opção de dispersão ou `58` pares espelho, gerar os `116` jogos e adicionar suporte a 50 dezenas/100 no `chrome_extension/content.js`).
+- Testar a extensão Chrome (`chrome_extension/`) ao vivo no site da Caixa (usando **Testar jogo atual** e **Calibrar seletores** se algum seletor diferir).
+- Atualizar `data/lotofacil_historico.csv` / `data/diadesorte_historico.csv` após os sorteios de `30/12/2026`.
